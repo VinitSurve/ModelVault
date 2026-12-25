@@ -122,6 +122,8 @@ def test_mac_load_cleans_up_on_keyboard_interrupt(tmp_path: pathlib.Path, monkey
     monkeypatch.setattr(mr, "check_preflight_memory", lambda *a, **kw: (True, 1024, 10**9, "OK"))
     monkeypatch.setattr(mr, "mac_unload_model", lambda: {"unloaded": False, "detached_device": None})
     monkeypatch.setattr(mr, "_create_ram_disk", lambda size_mb: ("/dev/disk99", tmp_path))
+    monkeypatch.setattr(mr, "load_api_key", lambda: "mv_test_dummy")
+    monkeypatch.setattr(mr, "get_mac_memory_snapshot", lambda: {"total_bytes": 16 * 1024**3, "available_bytes": 8 * 1024**3, "used_bytes": 8 * 1024**3, "percent": 50.0, "swap_used_mb": 0.0, "mem_free_pct": 50.0})
 
     detached = []
     monkeypatch.setattr(mr, "_detach_ram_disk", lambda dev: detached.append(dev))
