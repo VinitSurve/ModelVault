@@ -34,7 +34,10 @@ if (-not (Get-ChildItem -Path $BinDir -Filter "llama-server.exe" -Recurse -Error
 $LlamaExe = Get-ChildItem -Path $BinDir -Filter "llama-server.exe" -Recurse | Select-Object -First 1
 if (-not $LlamaExe) { throw "llama-server.exe not found after extraction!" }
 Write-Host "llama-server: $($LlamaExe.FullName)"
+$prevEAP = $ErrorActionPreference
+$ErrorActionPreference = "Continue"
 & $LlamaExe.FullName --version 2>&1 | Select-Object -First 5
+$ErrorActionPreference = $prevEAP
 
 # 3. Download small test GGUF and verify SHA-256
 if (-not (Test-Path $ModelFile)) {
