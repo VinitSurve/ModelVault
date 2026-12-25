@@ -121,12 +121,12 @@ def test_mac_load_cleans_up_on_keyboard_interrupt(tmp_path: pathlib.Path, monkey
     monkeypatch.setattr(mr, "find_mac_llama_binary", lambda _="": "/fake/llama-server")
     monkeypatch.setattr(mr, "check_preflight_memory", lambda *a, **kw: (True, 1024, 10**9, "OK"))
     monkeypatch.setattr(mr, "mac_unload_model", lambda: {"unloaded": False, "detached_device": None})
-    monkeypatch.setattr(mr, "_create_ram_disk", lambda size_mb: ("/dev/disk99", tmp_path))
+    monkeypatch.setattr(mr, "_create_ram_disk", lambda size_mb: ("/dev/disk99", tmp_path, "MV_RAMDISK_TEST01", "a" * 32))
     monkeypatch.setattr(mr, "load_api_key", lambda: "mv_test_dummy")
     monkeypatch.setattr(mr, "get_mac_memory_snapshot", lambda: {"total_bytes": 16 * 1024**3, "available_bytes": 8 * 1024**3, "used_bytes": 8 * 1024**3, "percent": 50.0, "swap_used_mb": 0.0, "mem_free_pct": 50.0})
 
     detached = []
-    monkeypatch.setattr(mr, "_detach_ram_disk", lambda dev: detached.append(dev))
+    monkeypatch.setattr(mr, "_detach_ram_disk", lambda dev, **kw: (detached.append((dev, kw.get("expected_volume"), kw.get("expected_token"))), (True, "detached"))[1])
 
     def raise_interrupt(**kw):
         assert kw.get("cancel_event") is not None
@@ -143,7 +143,7 @@ def test_mac_load_cleans_up_on_keyboard_interrupt(tmp_path: pathlib.Path, monkey
             total_size=1024,
             expected_sha256="a" * 64,
         )
-    assert detached == ["/dev/disk99"]
+    assert detached == [("/dev/disk99", "MV_RAMDISK_TEST01", "a" * 32)]
     assert not (tmp_path / "mac_runtime_state.json").exists()
 
 
@@ -184,16 +184,129 @@ def test_download_cancel_event_aborts_transfer(tmp_path: pathlib.Path):
         srv.server_close()
 
 
-def test_dead_pid_state_detaches_orphan_ram_disk(tmp_path: pathlib.Path, monkeypatch):
+def test_dead_pid_state_checks_ownership_before_detach(tmp_path: pathlib.Path, monkeypatch):
     import modelvault_cli.mac_runtime as mr
 
     monkeypatch.setenv("MODELVAULT_CONFIG_DIR", str(tmp_path))
     state_file = tmp_path / "mac_runtime_state.json"
-    state_file.write_text(json.dumps({"pid": 99999999, "ram_disk_device": "/dev/disk88"}), encoding="utf-8")
-    detached = []
-    monkeypatch.setattr(mr, "_detach_ram_disk", lambda dev: detached.append(dev))
+    state_file.write_text(json.dumps({
+        "pid": 99999999,
+        "ram_disk_device": "/dev/disk88",
+        "ram_disk_volume": "MV_RAMDISK_ABCD1234",
+        "ram_disk_owner_token": "t" * 32,
+    }), encoding="utf-8")
+    calls = []
+    monkeypatch.setattr(mr, "_detach_ram_disk", lambda dev, **kw: (calls.append((dev, kw)), (True, "detached"))[1])
     monkeypatch.setattr(mr.psutil, "pid_exists", lambda _pid: False)
 
     assert mr.load_runtime_state() is None
-    assert detached == ["/dev/disk88"]
+    assert len(calls) == 1
+    assert calls[0][0] == "/dev/disk88"
+    assert calls[0][1]["expected_volume"] == "MV_RAMDISK_ABCD1234"
+    assert calls[0][1]["expected_token"] == "t" * 32
     assert not state_file.exists()
+
+
+def test_ownership_verification_rejects_unrelated_and_reused_disks(tmp_path: pathlib.Path, monkeypatch):
+    import modelvault_cli.mac_runtime as mr
+
+    fake_volumes = tmp_path / "Volumes"
+    vol_name = "MV_RAMDISK_DEADBEEF"
+    mount_dir = fake_volumes / vol_name
+    mount_dir.mkdir(parents=True)
+    token = "0123456789abcdef0123456789abcdef"
+
+    # Point Path("/Volumes") / vol_name to our temp directory
+    real_path = mr.pathlib.Path
+    def patched_path(p):
+        if p == "/Volumes":
+            return fake_volumes
+        return real_path(p)
+    monkeypatch.setattr(mr.pathlib, "Path", patched_path)
+
+    run_calls = []
+    monkeypatch.setattr(mr.subprocess, "run", lambda *a, **kw: run_calls.append(a))
+
+    # 1. Invalid device names rejected
+    for bad_dev in ("", "/dev/rdisk4", "disk4", "/dev/disk4;rm", "../disk4"):
+        ok, _ = mr._detach_ram_disk(bad_dev, expected_volume=vol_name, expected_token=token)
+        assert ok is False
+    assert run_calls == []
+
+    # 2. Internal APFS container (VirtualOrPhysical='Virtual' but Internal=True, Apple Fabric) -> REFUSED
+    monkeypatch.setattr(mr, "_get_diskutil_info", lambda target: {
+        "DeviceIdentifier": "disk3",
+        "VirtualOrPhysical": "Virtual",
+        "BusProtocol": "Apple Fabric",
+        "Internal": True,
+        "Ejectable": False,
+        "VolumeName": vol_name,
+    })
+    ok, reason = mr._detach_ram_disk("/dev/disk3", expected_volume=vol_name, expected_token=token)
+    assert ok is False and "internal" in reason.lower()
+    assert run_calls == []
+
+    # 3. Reused external USB disk (Physical, USB) -> REFUSED
+    monkeypatch.setattr(mr, "_get_diskutil_info", lambda target: {
+        "DeviceIdentifier": "disk4",
+        "VirtualOrPhysical": "Physical",
+        "BusProtocol": "USB",
+        "Internal": False,
+        "Ejectable": True,
+        "VolumeName": "MY_BACKUP",
+    })
+    ok, reason = mr._detach_ram_disk("/dev/disk4", expected_volume=vol_name, expected_token=token)
+    assert ok is False and "non-virtual" in reason.lower()
+    assert run_calls == []
+
+    # 4. Virtual disk image with wrong DeviceIdentifier mapping -> REFUSED
+    def mismatched(target):
+        return {
+            "DeviceIdentifier": "disk4" if target.startswith("/dev/") else "disk5",
+            "VirtualOrPhysical": "Virtual",
+            "BusProtocol": "Disk Image",
+            "Internal": False,
+            "Ejectable": True,
+            "VolumeName": vol_name,
+        }
+    monkeypatch.setattr(mr, "_get_diskutil_info", mismatched)
+    ok, reason = mr._detach_ram_disk("/dev/disk4", expected_volume=vol_name, expected_token=token)
+    assert ok is False and "mismatch" in reason.lower()
+    assert run_calls == []
+
+    # 5. Matching virtual disk image, wrong sentinel token -> REFUSED
+    good_info = {
+        "DeviceIdentifier": "disk4",
+        "VirtualOrPhysical": "Virtual",
+        "BusProtocol": "Disk Image",
+        "Internal": False,
+        "Ejectable": True,
+        "VolumeName": vol_name,
+    }
+    monkeypatch.setattr(mr, "_get_diskutil_info", lambda target: good_info)
+    (mount_dir / mr._OWNER_SENTINEL_NAME).write_text(json.dumps({"owner": "modelvault", "owner_token": "wrong" * 8}), encoding="utf-8")
+    ok, reason = mr._detach_ram_disk("/dev/disk4", expected_volume=vol_name, expected_token=token)
+    assert ok is False and "token mismatch" in reason.lower()
+    assert run_calls == []
+
+    # 6. Legacy state with missing ownership metadata -> mac_unload_model leaves disk untouched
+    monkeypatch.setenv("MODELVAULT_CONFIG_DIR", str(tmp_path / "cfg"))
+    cfg_dir = tmp_path / "cfg"
+    cfg_dir.mkdir()
+    (cfg_dir / "mac_runtime_state.json").write_text(json.dumps({"pid": 99999999, "ram_disk_device": "/dev/disk4"}), encoding="utf-8")
+    unload_res = mr.mac_unload_model()
+    assert unload_res["detached_device"] is None
+    assert unload_res["manual_recovery_required"] is True
+    assert run_calls == []
+
+    # 7. Exact matching virtual Disk Image + sentinel token -> DETACHED
+    (mount_dir / mr._OWNER_SENTINEL_NAME).write_text(json.dumps({"owner": "modelvault", "owner_token": token}), encoding="utf-8")
+    class FakeDone:
+        returncode = 0
+        stdout = ""
+        stderr = ""
+    monkeypatch.setattr(mr.subprocess, "run", lambda *a, **kw: (run_calls.append(a), FakeDone())[1])
+    ok, reason = mr._detach_ram_disk("/dev/disk4", expected_volume=vol_name, expected_token=token)
+    assert ok is True and reason == "detached"
+    assert len(run_calls) == 1
+    assert run_calls[0][0] == ["hdiutil", "detach", "-force", "/dev/disk4"]

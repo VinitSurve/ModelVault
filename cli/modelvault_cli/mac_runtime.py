@@ -12,11 +12,15 @@ from __future__ import annotations
 
 import concurrent.futures
 import hashlib
+import hmac
 import json
+import logging
 import os
 import pathlib
 import platform
+import plistlib
 import re
+import secrets
 import shutil
 import signal
 import subprocess
@@ -28,6 +32,13 @@ import httpx
 import psutil
 
 from modelvault_cli.config import ClientConfig, load_api_key, runtime_state_path
+
+logger = logging.getLogger(__name__)
+
+_RAM_DISK_VOL_PREFIX = "MV_RAMDISK_"
+_OWNER_SENTINEL_NAME = ".modelvault_ramdisk_owner"
+_DEV_DISK_RE = re.compile(r"^/dev/disk([0-9]+)$")
+_ALLOWED_RAMDISK_PROTOCOLS = frozenset({"Disk Image", "Virtual Interface"})
 
 
 def find_mac_llama_binary(configured: str = "") -> str | None:
@@ -95,7 +106,75 @@ def check_preflight_memory(model_size_bytes: int, cfg: ClientConfig, context_siz
     return True, est_bytes, avail, "OK"
 
 
-def _create_ram_disk(size_mb: int, vol_name: str = "MV_RAMDISK") -> tuple[str, pathlib.Path]:
+def _get_diskutil_info(target: str) -> dict[str, Any]:
+    raw = subprocess.check_output(["diskutil", "info", "-plist", target], stderr=subprocess.PIPE, timeout=10)
+    data = plistlib.loads(raw)
+    if not isinstance(data, dict):
+        raise ValueError("Unexpected diskutil plist structure")
+    return data
+
+
+def _verify_ram_disk_ownership(
+    dev: str,
+    *,
+    expected_volume: str = "",
+    expected_token: str = "",
+) -> tuple[bool, str]:
+    """Fail-closed ownership check before ever detaching a /dev/diskN device."""
+    m = _DEV_DISK_RE.match(dev or "")
+    if not m:
+        return False, f"Invalid disk device identifier {dev!r}."
+    if not expected_volume or not expected_volume.startswith(_RAM_DISK_VOL_PREFIX):
+        return False, f"Missing or non-ModelVault volume label {expected_volume!r}; manual recovery required."
+    if not expected_token or len(expected_token) < 16:
+        return False, "Missing ownership token; cannot prove ModelVault owns this disk. Manual recovery required."
+
+    mount_dir = pathlib.Path("/Volumes") / expected_volume
+    if mount_dir.parent != pathlib.Path("/Volumes") or not mount_dir.is_dir():
+        return False, f"Expected mount point {mount_dir} not found; manual recovery required."
+
+    try:
+        whole = _get_diskutil_info(dev)
+        vol = _get_diskutil_info(str(mount_dir))
+    except Exception as exc:
+        return False, f"Unable to inspect {dev} / {mount_dir} via diskutil ({exc}); manual recovery required."
+
+    whole_id = str(whole.get("DeviceIdentifier") or "")
+    vol_id = str(vol.get("DeviceIdentifier") or "")
+    if not whole_id or (vol_id != whole_id and not vol_id.startswith(f"{whole_id}s")):
+        return False, f"Device mismatch: {dev} ({whole_id}) does not match {mount_dir} ({vol_id}); manual recovery required."
+
+    if whole.get("Internal") is not False:
+        return False, f"Refusing to detach internal disk {dev}; manual recovery required."
+    if whole.get("Ejectable") is not True:
+        return False, f"Refusing to detach non-ejectable disk {dev}; manual recovery required."
+    if whole.get("VirtualOrPhysical") != "Virtual":
+        return False, f"Refusing to detach non-virtual disk {dev} ({whole.get('VirtualOrPhysical')}); manual recovery required."
+    if whole.get("BusProtocol") not in _ALLOWED_RAMDISK_PROTOCOLS:
+        return False, f"Refusing to detach disk {dev} with protocol {whole.get('BusProtocol')!r}; manual recovery required."
+    if vol.get("VolumeName") != expected_volume:
+        return False, f"Volume name mismatch on {mount_dir} (found {vol.get('VolumeName')!r}); manual recovery required."
+
+    sentinel = mount_dir / _OWNER_SENTINEL_NAME
+    if not sentinel.is_file() or sentinel.is_symlink():
+        return False, f"Ownership sentinel missing or symlinked at {sentinel}; manual recovery required."
+    try:
+        meta = json.loads(sentinel.read_text(encoding="utf-8"))
+    except Exception as exc:
+        return False, f"Unreadable ownership sentinel at {sentinel} ({exc}); manual recovery required."
+
+    if meta.get("owner") != "modelvault":
+        return False, f"Sentinel owner mismatch at {sentinel}; manual recovery required."
+    actual_token = str(meta.get("owner_token") or "")
+    if not hmac.compare_digest(actual_token, expected_token):
+        return False, f"Ownership token mismatch for {dev} ({expected_volume}); manual recovery required."
+
+    return True, "verified"
+
+
+def _create_ram_disk(size_mb: int, vol_name: str = "", owner_token: str = "") -> tuple[str, pathlib.Path, str, str]:
+    volume = vol_name or f"{_RAM_DISK_VOL_PREFIX}{secrets.token_hex(4).upper()}"
+    token = owner_token or secrets.token_hex(16)
     sectors = size_mb * 2048
     # Prefer modern diskutil command on macOS 27+; fall back to hdiutil if unsupported.
     try:
@@ -109,14 +188,26 @@ def _create_ram_disk(size_mb: int, vol_name: str = "MV_RAMDISK") -> tuple[str, p
     if not m:
         raise RuntimeError(f"Could not parse RAM disk device from output: {out!r}")
     dev = m.group(1)
-    subprocess.run(["diskutil", "erasevolume", "HFS+", vol_name, dev], check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    return dev, pathlib.Path(f"/Volumes/{vol_name}")
+    subprocess.run(["diskutil", "erasevolume", "HFS+", volume, dev], check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    mount_dir = pathlib.Path(f"/Volumes/{volume}")
+    sentinel = mount_dir / _OWNER_SENTINEL_NAME
+    sentinel.write_text(json.dumps({"owner": "modelvault", "owner_token": token, "volume": volume}), encoding="utf-8")
+    return dev, mount_dir, volume, token
 
 
-def _detach_ram_disk(dev: str) -> None:
+def _detach_ram_disk(dev: str, *, expected_volume: str = "", expected_token: str = "") -> tuple[bool, str]:
     if not dev:
-        return
-    subprocess.run(["hdiutil", "detach", "-force", dev], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        return False, "No device recorded."
+    ok, reason = _verify_ram_disk_ownership(dev, expected_volume=expected_volume, expected_token=expected_token)
+    if not ok:
+        logger.warning("Skipping detach of %s: %s", dev, reason)
+        return False, reason
+    proc = subprocess.run(["hdiutil", "detach", "-force", dev], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    if proc.returncode != 0:
+        err = (proc.stderr or proc.stdout or "").strip()
+        logger.warning("Detach failed for verified RAM disk %s: %s", dev, err)
+        return False, f"hdiutil detach failed ({proc.returncode}): {err}"
+    return True, "detached"
 
 
 def download_parallel_range(
@@ -200,10 +291,16 @@ def load_runtime_state() -> dict[str, Any] | None:
         pid = state.get("pid")
         if pid and psutil.pid_exists(pid):
             return state
-        # PID exited unexpectedly — detach orphaned RAM disk if recorded and drop stale state.
+        # PID exited unexpectedly — detach ONLY if ModelVault ownership is proven.
         ram_dev = state.get("ram_disk_device", "")
         if ram_dev:
-            _detach_ram_disk(ram_dev)
+            detached, reason = _detach_ram_disk(
+                ram_dev,
+                expected_volume=state.get("ram_disk_volume", ""),
+                expected_token=state.get("ram_disk_owner_token", ""),
+            )
+            if not detached:
+                logger.warning("Orphan recovery skipped for %s (%s). Leaving disk untouched.", ram_dev, reason)
         clear_runtime_state()
     except Exception:
         pass
@@ -250,6 +347,8 @@ def mac_load_model(
     size_mb = max(128, int((total_size / (1024 * 1024)) * 1.25) + 128)
     swap_before = get_mac_memory_snapshot()["swap_used_mb"]
     ram_dev = ""
+    ram_vol = ""
+    ram_token = ""
     proc: subprocess.Popen[bytes] | None = None
     cancel_event = threading.Event()
     is_main_thread = threading.current_thread() is threading.main_thread()
@@ -267,7 +366,7 @@ def mac_load_model(
         signal.signal(signal.SIGTERM, _handle_interrupt)
 
     try:
-        ram_dev, mount_dir = _create_ram_disk(size_mb)
+        ram_dev, mount_dir, ram_vol, ram_token = _create_ram_disk(size_mb)
         target_file = mount_dir / f"{model_slug}.gguf"
         url = f"{cfg.server_url.rstrip('/')}/api/v1/models/{model_id}/files/{file_id}"
         api_key = load_api_key()
@@ -329,6 +428,8 @@ def mac_load_model(
             "pid": proc.pid,
             "port": cfg.mac_local_port,
             "ram_disk_device": ram_dev,
+            "ram_disk_volume": ram_vol,
+            "ram_disk_owner_token": ram_token,
             "ram_disk_mb": size_mb,
             "metal_device": detect_metal_device(llama_bin),
             "transfer": transfer,
@@ -350,7 +451,7 @@ def mac_load_model(
             except subprocess.TimeoutExpired:
                 proc.kill()
         if ram_dev:
-            _detach_ram_disk(ram_dev)
+            _detach_ram_disk(ram_dev, expected_volume=ram_vol, expected_token=ram_token)
         clear_runtime_state()
         raise
     finally:
@@ -365,11 +466,15 @@ def mac_unload_model() -> dict[str, Any]:
     p = runtime_state_path()
     stopped = False
     ram_dev = ""
+    ram_vol = ""
+    ram_token = ""
     if p.is_file():
         try:
             state = json.loads(p.read_text(encoding="utf-8"))
             pid = state.get("pid")
             ram_dev = state.get("ram_disk_device", "")
+            ram_vol = state.get("ram_disk_volume", "")
+            ram_token = state.get("ram_disk_owner_token", "")
             if pid and psutil.pid_exists(pid):
                 try:
                     os.kill(pid, signal.SIGTERM)
@@ -382,10 +487,17 @@ def mac_unload_model() -> dict[str, Any]:
                 stopped = True
         except Exception:
             pass
+    detached = False
+    detach_detail = "no_device"
     if ram_dev:
-        _detach_ram_disk(ram_dev)
+        detached, detach_detail = _detach_ram_disk(ram_dev, expected_volume=ram_vol, expected_token=ram_token)
     clear_runtime_state()
-    return {"unloaded": stopped or bool(ram_dev), "detached_device": ram_dev or None}
+    return {
+        "unloaded": stopped or detached,
+        "detached_device": ram_dev if detached else None,
+        "detach_status": detach_detail,
+        "manual_recovery_required": bool(ram_dev and not detached),
+    }
 
 
 def mac_chat_stream(cfg: ClientConfig, payload: dict[str, Any]) -> Iterator[dict[str, Any]]:
