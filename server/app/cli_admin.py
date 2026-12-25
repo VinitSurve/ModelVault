@@ -121,7 +121,7 @@ def main() -> None:
         if settings.tls_cert and settings.tls_key:
             kwargs["ssl_certfile"] = settings.tls_cert
             kwargs["ssl_keyfile"] = settings.tls_key
-        uvicorn.run("app.main:app", host=host, port=port, **kwargs)
+        uvicorn.run("app.main:create_app", factory=True, host=host, port=port, **kwargs)
 
 
 if __name__ == "__main__":
