@@ -200,6 +200,11 @@ def load_runtime_state() -> dict[str, Any] | None:
         pid = state.get("pid")
         if pid and psutil.pid_exists(pid):
             return state
+        # PID exited unexpectedly — detach orphaned RAM disk if recorded and drop stale state.
+        ram_dev = state.get("ram_disk_device", "")
+        if ram_dev:
+            _detach_ram_disk(ram_dev)
+        clear_runtime_state()
     except Exception:
         pass
     return None
@@ -246,6 +251,20 @@ def mac_load_model(
     swap_before = get_mac_memory_snapshot()["swap_used_mb"]
     ram_dev = ""
     proc: subprocess.Popen[bytes] | None = None
+    cancel_event = threading.Event()
+    is_main_thread = threading.current_thread() is threading.main_thread()
+    prev_sigint = None
+    prev_sigterm = None
+
+    def _handle_interrupt(signum: int, _frame: Any) -> None:
+        cancel_event.set()
+        raise KeyboardInterrupt(f"Interrupted by signal {signum}")
+
+    if is_main_thread:
+        prev_sigint = signal.getsignal(signal.SIGINT)
+        prev_sigterm = signal.getsignal(signal.SIGTERM)
+        signal.signal(signal.SIGINT, _handle_interrupt)
+        signal.signal(signal.SIGTERM, _handle_interrupt)
 
     try:
         ram_dev, mount_dir = _create_ram_disk(size_mb)
@@ -263,6 +282,7 @@ def mac_load_model(
             expected_sha256=expected_sha256,
             streams=cfg.transfer_streams,
             progress_cb=progress_cb,
+            cancel_event=cancel_event,
         )
 
         t_load = time.perf_counter()
@@ -281,6 +301,8 @@ def mac_load_model(
         base_local = f"http://127.0.0.1:{cfg.mac_local_port}"
         ready = False
         while time.perf_counter() - t_load < 90.0:
+            if cancel_event.is_set():
+                raise KeyboardInterrupt("Load cancelled")
             if proc.poll() is not None:
                 raise RuntimeError(f"Local llama-server exited early with code {proc.returncode}")
             try:
@@ -319,7 +341,8 @@ def mac_load_model(
         }
         save_runtime_state(state)
         return state
-    except Exception:
+    except BaseException:
+        cancel_event.set()
         if proc is not None and proc.poll() is None:
             proc.terminate()
             try:
@@ -330,6 +353,12 @@ def mac_load_model(
             _detach_ram_disk(ram_dev)
         clear_runtime_state()
         raise
+    finally:
+        if is_main_thread:
+            if prev_sigint is not None:
+                signal.signal(signal.SIGINT, prev_sigint)
+            if prev_sigterm is not None:
+                signal.signal(signal.SIGTERM, prev_sigterm)
 
 
 def mac_unload_model() -> dict[str, Any]:
