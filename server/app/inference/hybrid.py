@@ -43,7 +43,10 @@ def evaluate_modes(
     if not mac_runtime_available:
         mac_ok = False
         mac_reasons.append("Mac-local inference runtime is not reported as available.")
-    if mac_available_bytes is not None and mac_est.total_estimated_bytes > mac_available_bytes:
+    if mac_available_bytes is None or mac_available_bytes <= 0:
+        mac_ok = False
+        mac_reasons.append("Mac available memory telemetry is unavailable; cannot verify safe memory budget.")
+    elif mac_est.total_estimated_bytes > mac_available_bytes:
         mac_ok = False
         mac_reasons.append(
             f"Estimated peak memory ({format_bytes_human(mac_est.total_estimated_bytes)}, incl. RAM-disk buffering) exceeds Mac available memory ({format_bytes_human(mac_available_bytes)})."
@@ -76,11 +79,15 @@ def evaluate_modes(
     if pc_online and not pc_runtime_available:
         pc_ok = False
         pc_reasons.append("Windows CPU llama-server binary is not available on the server.")
-    if pc_online and pc_available_bytes is not None and pc_est.total_estimated_bytes > pc_available_bytes:
-        pc_ok = False
-        pc_reasons.append(
-            f"Estimated RAM ({format_bytes_human(pc_est.total_estimated_bytes)}) exceeds Windows available RAM ({format_bytes_human(pc_available_bytes)})."
-        )
+    if pc_online:
+        if pc_available_bytes is None or pc_available_bytes <= 0:
+            pc_ok = False
+            pc_reasons.append("Windows available RAM telemetry is unavailable; cannot verify safe memory budget.")
+        elif pc_est.total_estimated_bytes > pc_available_bytes:
+            pc_ok = False
+            pc_reasons.append(
+                f"Estimated RAM ({format_bytes_human(pc_est.total_estimated_bytes)}) exceeds Windows available RAM ({format_bytes_human(pc_available_bytes)})."
+            )
 
     # --- Select recommendation (never pick unavailable mode) ---
     recommended: str | None = None

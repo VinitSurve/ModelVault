@@ -35,6 +35,10 @@ async def recommend_mode(
     settings = request.app.state.settings
     model, version, weight_file, _ = svc.resolve_primary_weights(req.model_id, req.version_id)
     rt_status = runtime.get_status()
+    try:
+        pc_avail_bytes: int | None = int(psutil.virtual_memory().available)
+    except Exception:
+        pc_avail_bytes = None
     return {
         "model_id": model["id"],
         "model_slug": model["slug"],
@@ -51,7 +55,7 @@ async def recommend_mode(
             mac_pressure_free_pct=req.mac_pressure_free_pct,
             mac_runtime_available=req.mac_runtime_available,
             pc_online=True,
-            pc_available_bytes=psutil.virtual_memory().available,
+            pc_available_bytes=pc_avail_bytes,
             pc_runtime_available=bool(rt_status["binary_available"]),
             pc_ram_reserve_bytes=settings.pc_ram_reserve_bytes,
             estimated_bandwidth_mbps=req.estimated_bandwidth_mbps,

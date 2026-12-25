@@ -65,6 +65,102 @@ def test_hybrid_never_picks_unavailable_manual_mode():
     assert "offline" in res["explanation"].lower()
 
 
+def test_hybrid_missing_mac_memory_fails_safe():
+    res = evaluate_modes(
+        model_format="gguf",
+        model_size_bytes=500 * 1024 * 1024,
+        compatibility=_gguf_compat(),
+        preference="auto",
+        mac_available_bytes=None,
+        mac_runtime_available=True,
+        pc_online=True,
+        pc_available_bytes=10 * 1024**3,
+        pc_runtime_available=True,
+    )
+    assert res["modes"]["mac-local"]["available"] is False
+    assert "telemetry is unavailable" in " ".join(res["modes"]["mac-local"]["unavailable_reasons"])
+    assert res["recommended_mode"] == "pc-remote"
+
+
+def test_hybrid_missing_pc_memory_fails_safe():
+    res = evaluate_modes(
+        model_format="gguf",
+        model_size_bytes=500 * 1024 * 1024,
+        compatibility=_gguf_compat(),
+        preference="auto",
+        mac_available_bytes=8 * 1024**3,
+        mac_pressure_free_pct=50.0,
+        mac_runtime_available=True,
+        pc_online=True,
+        pc_available_bytes=None,
+        pc_runtime_available=True,
+    )
+    assert res["modes"]["pc-remote"]["available"] is False
+    assert "telemetry is unavailable" in " ".join(res["modes"]["pc-remote"]["unavailable_reasons"])
+    assert res["recommended_mode"] == "mac-local"
+
+
+def test_hybrid_missing_both_memory_telemetry_recommends_none():
+    res = evaluate_modes(
+        model_format="gguf",
+        model_size_bytes=500 * 1024 * 1024,
+        compatibility=_gguf_compat(),
+        preference="auto",
+        mac_available_bytes=None,
+        mac_runtime_available=True,
+        pc_online=True,
+        pc_available_bytes=None,
+        pc_runtime_available=True,
+    )
+    assert res["recommended_mode"] is None
+    assert res["modes"]["mac-local"]["available"] is False
+    assert res["modes"]["pc-remote"]["available"] is False
+
+
+def test_hybrid_zero_memory_telemetry_fails_safe():
+    res = evaluate_modes(
+        model_format="gguf",
+        model_size_bytes=500 * 1024 * 1024,
+        compatibility=_gguf_compat(),
+        preference="auto",
+        mac_available_bytes=0,
+        mac_runtime_available=True,
+        pc_online=True,
+        pc_available_bytes=-1,
+        pc_runtime_available=True,
+    )
+    assert res["recommended_mode"] is None
+    assert res["modes"]["mac-local"]["available"] is False
+    assert res["modes"]["pc-remote"]["available"] is False
+
+
+def test_inference_endpoint_handles_psutil_failure(env, monkeypatch):
+    import app.api.v1.inference as inf_mod
+
+    def boom():
+        raise OSError("telemetry unavailable")
+
+    monkeypatch.setattr(inf_mod.psutil, "virtual_memory", boom)
+    write_fake_gguf(env["storage_dir"] / "m" / "tel-q4_k_m.gguf")
+    reg = env["client"].post("/api/v1/models", headers=env["admin_hdr"], json={
+        "slug": "tel-gguf",
+        "display_name": "Telemetry Test GGUF",
+        "files": [{"relative_path": "m/tel-q4_k_m.gguf", "role": "weights"}],
+    })
+    mid = reg.json()["id"]
+    modes = env["client"].post("/api/v1/inference/modes", headers=env["inf_hdr"], json={
+        "model_id": mid,
+        "preference": "auto",
+        "mac_available_bytes": None,
+        "mac_runtime_available": True,
+    })
+    assert modes.status_code == 200
+    body = modes.json()
+    assert body["modes"]["pc-remote"]["available"] is False
+    assert body["modes"]["mac-local"]["available"] is False
+    assert body["recommended_mode"] is None
+
+
 def test_inference_endpoint_guards(env):
     c = env["client"]
     # Chat before loading -> 409 model_not_loaded
