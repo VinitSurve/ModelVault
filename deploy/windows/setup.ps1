@@ -61,7 +61,7 @@ MODELVAULT_LLAMA_PORT=18081
 MODELVAULT_LLAMA_CTX=2048
 MODELVAULT_CORS_ORIGINS=https://${LanIp}:8443,http://localhost:5173,http://127.0.0.1:5173
 MODELVAULT_DASHBOARD_DIST=$RepoDir\dashboard\dist
-"@ | Set-Content -Path $EnvFile -Encoding UTF8
+"@ | Set-Content -Path $EnvFile -Encoding ASCII
     Write-Host "Wrote config to $EnvFile"
 }
 
