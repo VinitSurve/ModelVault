@@ -32,10 +32,10 @@ E:\ModelVault\
 ```
 
 ## Firewall Rule (LAN Only)
-Once the Phase 1 server port is finalized (default `8000`), allow inbound TCP **only on the Private/Home network profile** — never Public:
+Allow inbound TCP on the standardized HTTPS server port (`8443`) **only on the Private/Home network profile** — never Public:
 ```powershell
-New-NetFirewallRule -DisplayName "ModelVault LAN API" `
-  -Direction Inbound -Protocol TCP -LocalPort 8000 `
+New-NetFirewallRule -DisplayName "ModelVault HTTPS LAN" `
+  -Direction Inbound -Protocol TCP -LocalPort 8443 `
   -Action Allow -Profile Private
 ```
 

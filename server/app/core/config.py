@@ -36,7 +36,7 @@ def _parse_cors_origins() -> list[str]:
 @dataclass
 class Settings:
     host: str = field(default_factory=lambda: os.environ.get("MODELVAULT_HOST", "127.0.0.1"))
-    port: int = field(default_factory=lambda: int(os.environ.get("MODELVAULT_PORT", "8000")))
+    port: int = field(default_factory=lambda: int(os.environ.get("MODELVAULT_PORT", "8443")))
     env: str = field(default_factory=lambda: os.environ.get("MODELVAULT_ENV", "development"))
     storage_dir: pathlib.Path = field(default_factory=_default_storage_dir)
     db_path: pathlib.Path = field(default_factory=_default_db_path)
