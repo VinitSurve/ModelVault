@@ -80,7 +80,19 @@ export const DevicesPage: React.FC<{ devices: DeviceRecord[]; api: ApiClient; on
                   <td className="mono" style={{ fontSize: 12 }}>{fmtTime(d.last_seen_at)}</td>
                   <td style={{ textAlign: "right" }}>
                     {d.status === "active" && (
-                      <button type="button" className="btn btn-sm btn-danger" onClick={async () => { await api.revokeDevice(d.id); onReload(); }}>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-danger"
+                        onClick={async () => {
+                          setErr("");
+                          try {
+                            await api.revokeDevice(d.id);
+                            onReload();
+                          } catch (ex) {
+                            setErr(ex instanceof ApiError ? ex.message : String(ex));
+                          }
+                        }}
+                      >
                         <ShieldOff size={12} /> Revoke
                       </button>
                     )}
@@ -153,8 +165,9 @@ export const KeysPage: React.FC<{
   api: ApiClient;
   onReload: () => void;
 }> = ({ keys, devices, projects, api, onReload }) => {
+  const activeDevices = devices.filter((d) => d.status === "active");
   const [name, setName] = useState("");
-  const [deviceId, setDeviceId] = useState(devices[0]?.id || "");
+  const [deviceId, setDeviceId] = useState(activeDevices[0]?.id || "");
   const [projectId, setProjectId] = useState(projects[0]?.id || "");
   const [scopes, setScopes] = useState<string[]>(["status:read", "models:list", "models:read", "inference:run"]);
   const [expiresDays, setExpiresDays] = useState("");
@@ -169,9 +182,10 @@ export const KeysPage: React.FC<{
     e.preventDefault();
     setErr("");
     try {
+      const selectedDevice = activeDevices.some((d) => d.id === deviceId) ? deviceId : activeDevices[0]?.id || "";
       const res = await api.createKey({
         name: name.trim(),
-        device_id: deviceId || devices[0]?.id || "",
+        device_id: selectedDevice,
         project_id: projectId || projects[0]?.id || "",
         scopes,
         expires_in_days: expiresDays ? Number(expiresDays) : undefined,
@@ -191,14 +205,14 @@ export const KeysPage: React.FC<{
         <div className="panel-title" style={{ marginBottom: 10 }}>Create Scoped API Key</div>
         <div className="toolbar" style={{ marginBottom: 10 }}>
           <input placeholder="Key label" value={name} onChange={(e) => setName(e.target.value)} style={{ width: 180 }} />
-          <select value={deviceId || devices[0]?.id || ""} onChange={(e) => setDeviceId(e.target.value)}>
-            {devices.filter((d) => d.status === "active").map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+          <select value={activeDevices.some((d) => d.id === deviceId) ? deviceId : activeDevices[0]?.id || ""} onChange={(e) => setDeviceId(e.target.value)}>
+            {activeDevices.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
           </select>
           <select value={projectId || projects[0]?.id || ""} onChange={(e) => setProjectId(e.target.value)}>
             {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
           <input type="number" placeholder="Expires (days)" min={1} max={3650} value={expiresDays} onChange={(e) => setExpiresDays(e.target.value)} style={{ width: 130 }} />
-          <button type="submit" className="btn btn-primary" disabled={scopes.length === 0 || devices.length === 0 || projects.length === 0}>
+          <button type="submit" className="btn btn-primary" disabled={scopes.length === 0 || activeDevices.length === 0 || projects.length === 0}>
             <KeyRound size={14} /> Generate Key
           </button>
         </div>
@@ -229,10 +243,36 @@ export const KeysPage: React.FC<{
                   <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
                     {k.status === "active" && (
                       <>
-                        <button type="button" className="btn btn-sm" style={{ marginRight: 6 }} onClick={async () => { const r = await api.rotateKey(k.id); setRevealed(r.plaintext_key || null); onReload(); }}>
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          style={{ marginRight: 6 }}
+                          onClick={async () => {
+                            setErr("");
+                            try {
+                              const r = await api.rotateKey(k.id);
+                              setRevealed(r.plaintext_key || null);
+                              onReload();
+                            } catch (ex) {
+                              setErr(ex instanceof ApiError ? ex.message : String(ex));
+                            }
+                          }}
+                        >
                           <RefreshCw size={12} /> Rotate
                         </button>
-                        <button type="button" className="btn btn-sm btn-danger" onClick={async () => { await api.revokeKey(k.id); onReload(); }}>
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-danger"
+                          onClick={async () => {
+                            setErr("");
+                            try {
+                              await api.revokeKey(k.id);
+                              onReload();
+                            } catch (ex) {
+                              setErr(ex instanceof ApiError ? ex.message : String(ex));
+                            }
+                          }}
+                        >
                           Revoke
                         </button>
                       </>

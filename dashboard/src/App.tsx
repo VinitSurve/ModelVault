@@ -296,7 +296,21 @@ export default function App() {
                           <td><span className={`badge ${v?.status === "ready" ? "badge-green" : "badge-amber"}`}>{v?.status || "empty"}</span></td>
                           <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
                             <button type="button" className="btn btn-sm" style={{ marginRight: 6 }} onClick={() => setSelectedModel(m)}>Inspect</button>
-                            <button type="button" className="btn btn-sm" style={{ marginRight: 6 }} onClick={async () => { const r = await api.verifyModel(m.id); setActionMsg(`Verified ${m.slug}: ${r.versions.map((x) => `${x.version_tag}=${x.status}`).join(", ")}`); await refreshAll(); }}>
+                            <button
+                              type="button"
+                              className="btn btn-sm"
+                              style={{ marginRight: 6 }}
+                              onClick={async () => {
+                                setActionMsg("");
+                                try {
+                                  const r = await api.verifyModel(m.id);
+                                  setActionMsg(`Verified ${m.slug}: ${r.versions.map((x) => `${x.version_tag}=${x.status}`).join(", ")}`);
+                                  await refreshAll();
+                                } catch (ex) {
+                                  setActionMsg(ex instanceof ApiError ? `${ex.code}: ${ex.message}` : String(ex));
+                                }
+                              }}
+                            >
                               <ShieldCheck size={12} /> Verify
                             </button>
                             <button type="button" className="btn btn-sm btn-danger" aria-label={`Remove ${m.display_name}`} onClick={() => { setDeleteTarget(m); setDeleteFilesChecked(false); }}>
@@ -456,7 +470,21 @@ export default function App() {
             </label>
             <div className="modal-actions">
               <button type="button" className="btn" onClick={() => setDeleteTarget(null)}>Cancel</button>
-              <button type="button" className="btn btn-danger" onClick={async () => { await api.deleteModel(deleteTarget.id, deleteFilesChecked, deleteFilesChecked); setDeleteTarget(null); await refreshAll(); }}>
+              <button
+                type="button"
+                className="btn btn-danger"
+                onClick={async () => {
+                  setActionMsg("");
+                  try {
+                    await api.deleteModel(deleteTarget.id, deleteFilesChecked, deleteFilesChecked);
+                    setDeleteTarget(null);
+                    await refreshAll();
+                  } catch (ex) {
+                    setActionMsg(ex instanceof ApiError ? `${ex.code}: ${ex.message}` : String(ex));
+                    setDeleteTarget(null);
+                  }
+                }}
+              >
                 Confirm Remove
               </button>
             </div>

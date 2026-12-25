@@ -70,8 +70,8 @@ export const StudioPage: React.FC<Props> = ({ settings, models, serverStatus, on
   }, [selectedModelId, modePref, settings.serverUrl, settings.apiKey, settings.localLlamaUrl]);
 
   const activeModel = models.find((m) => m.id === selectedModelId) || null;
-  const resolvedMode: "pc-remote" | "mac-local" =
-    modePref === "auto" ? rec?.recommended_mode || "pc-remote" : modePref;
+  const resolvedMode: "pc-remote" | "mac-local" | null =
+    modePref === "auto" ? rec?.recommended_mode ?? null : modePref;
 
   async function handleLoadRemote() {
     if (!selectedModelId) return;
@@ -98,6 +98,10 @@ export const StudioPage: React.FC<Props> = ({ settings, models, serverStatus, on
   }
 
   async function runGeneration(promptMessages: { role: "system" | "user" | "assistant"; content: string }[]) {
+    if (!resolvedMode) {
+      setErr(rec?.explanation || "No feasible inference mode is currently available for this model.");
+      return;
+    }
     setErr("");
     setBusy(true);
     const ac = new AbortController();
@@ -203,8 +207,8 @@ export const StudioPage: React.FC<Props> = ({ settings, models, serverStatus, on
             <option value="mac-local">Mac Local (M5 Metal)</option>
           </select>
 
-          <span className={`badge ${resolvedMode === "mac-local" ? "badge-blue" : "badge-amber"}`}>
-            Target: {resolvedMode === "mac-local" ? "Mac M5 Local" : "Windows PC CPU"}
+          <span className={`badge ${resolvedMode === "mac-local" ? "badge-blue" : resolvedMode === "pc-remote" ? "badge-amber" : "badge-red"}`}>
+            Target: {resolvedMode === "mac-local" ? "Mac M5 Local" : resolvedMode === "pc-remote" ? "Windows PC CPU" : "Unavailable"}
           </span>
 
           {resolvedMode === "pc-remote" && (
@@ -316,7 +320,7 @@ export const StudioPage: React.FC<Props> = ({ settings, models, serverStatus, on
                   type="button"
                   className="btn btn-primary"
                   onClick={handleSend}
-                  disabled={!input.trim()}
+                  disabled={!input.trim() || !resolvedMode}
                 >
                   <Send size={14} /> Send
                 </button>
