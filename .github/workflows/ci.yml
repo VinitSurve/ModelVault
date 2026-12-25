@@ -1,0 +1,108 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+jobs:
+  server-tests:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - name: Set up Python 3.12
+        run: uv python install 3.12
+      - name: Install dependencies
+        run: uv sync --extra dev
+      - name: Run server pytest suite
+        run: uv run pytest -v
+
+  cli-tests:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: cli
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - name: Set up Python 3.12
+        run: uv python install 3.12
+      - name: Install dependencies
+        run: uv sync --extra dev
+      - name: Run CLI pytest suite
+        run: uv run pytest -v
+
+  dashboard-build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: dashboard
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: dashboard/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: Type-check
+        run: npm run typecheck
+      - name: Build
+        run: npm run build
+
+  repo-hygiene:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify no committed secrets or model weights
+        run: |
+          python3 - <<'PY'
+          import pathlib, re
+          root = pathlib.Path(".")
+          bad_ext = {
+              ".gguf", ".ggml", ".safetensors", ".pt", ".pth", ".ckpt",
+              ".onnx", ".mlx", ".npz", ".h5", ".msgpack", ".bin",
+              ".pem", ".key", ".pfx", ".p12", ".db", ".sqlite", ".sqlite3",
+          }
+          skip_dirs = {".git", ".venv", "node_modules", "dist", ".local"}
+          bad_files = []
+          for p in root.rglob("*"):
+              if any(d in skip_dirs for d in p.parts) or not p.is_file():
+                  continue
+              if p.suffix.lower() in bad_ext or (p.name.startswith(".env") and p.name != ".env.example"):
+                  bad_files.append(str(p))
+          assert not bad_files, f"Forbidden files tracked: {bad_files}"
+
+          # Build patterns from fragments so this workflow file is still scanned
+          # for real secrets without matching its own regex definitions.
+          patterns = [
+              "gh" + "o_[A-Za-z0-9]{20,}",
+              "gh" + "p_[A-Za-z0-9]{20,}",
+              "sk" + "-[A-Za-z0-9]{20,}",
+              "AI" + "za[0-9A-Za-z_-]{30,}",
+              "AK" + "IA[0-9A-Z]{16}",
+              "-----BEG" + "IN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----",
+              "mv_li" + "ve_[0-9a-f]{8}_[A-Za-z0-9_-]{20,}",
+          ]
+          sec_re = re.compile("(" + "|".join(patterns) + ")")
+          hits = []
+          for p in root.rglob("*"):
+              if any(d in skip_dirs for d in p.parts) or not p.is_file() or p.stat().st_size > 2_000_000:
+                  continue
+              if p.suffix.lower() in {".png", ".jpg", ".jpeg", ".mp4", ".ico", ".woff2"}:
+                  continue
+              try:
+                  txt = p.read_text(encoding="utf-8")
+              except UnicodeDecodeError:
+                  continue
+              if sec_re.search(txt):
+                  hits.append(str(p))
+          assert not hits, f"Potential secret patterns: {hits}"
+          print("Hygiene check OK (all tracked files incl. ci.yml scanned)")
+          PY

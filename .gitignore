@@ -95,6 +95,7 @@ mlx_cache/
 # Logs and benchmark raw dumps
 *.log
 logs/
+experiments/.local/
 benchmark_results/*.json
 benchmark_results/*.csv
 !benchmark_results/.gitkeep

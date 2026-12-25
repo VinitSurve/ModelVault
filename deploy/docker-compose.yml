@@ -1,0 +1,25 @@
+# Optional Docker Compose deployment (native Python deployment is recommended on 16 GB Windows PC)
+# Model weights and SQLite DB live strictly on external host bind-mounts — NEVER inside image layers.
+services:
+  modelvault-server:
+    image: python:3.12-slim
+    container_name: modelvault-server
+    working_dir: /app/server
+    command: >
+      sh -c "pip install --no-cache-dir . && modelvault-server init-db && modelvault-server serve"
+    ports:
+      - "${MODELVAULT_PORT:-8443}:8443"
+    environment:
+      MODELVAULT_HOST: "0.0.0.0"
+      MODELVAULT_PORT: "8443"
+      MODELVAULT_STORAGE_DIR: "/data/models"
+      MODELVAULT_DB_PATH: "/data/db/modelvault.db"
+      MODELVAULT_TLS_CERT: "/data/certs/server-cert.pem"
+      MODELVAULT_TLS_KEY: "/data/certs/server-key.pem"
+      MODELVAULT_KEY_PEPPER: "${MODELVAULT_KEY_PEPPER:-}"
+    volumes:
+      - ..:/app:ro
+      - ${MODELVAULT_STORAGE_DIR:-./external/models}:/data/models
+      - ${MODELVAULT_DB_DIR:-./external/db}:/data/db
+      - ${MODELVAULT_CERTS_DIR:-./external/certs}:/data/certs:ro
+    restart: unless-stopped
