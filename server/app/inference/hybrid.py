@@ -21,6 +21,7 @@ def evaluate_modes(
     pc_available_bytes: int | None = None,
     pc_runtime_available: bool = False,
     pc_ram_reserve_bytes: int = 2 * 1024**3,
+    mac_ram_reserve_bytes: int = 2 * 1024**3,
     mac_ram_disk_multiplier: float = 2.4,
     estimated_bandwidth_mbps: float | None = None,
 ) -> dict[str, Any]:
@@ -33,7 +34,7 @@ def evaluate_modes(
         context_size=context_size,
         buffer_multiplier=mac_ram_disk_multiplier,
         runtime_overhead_bytes=256 * 1024 * 1024,
-        safety_margin_bytes=1024 * 1024 * 1024,
+        safety_margin_bytes=mac_ram_reserve_bytes,
     )
     mac_compat = compat_by_mode.get("mac-local")
     mac_ok = True
