@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import pathlib
 import platform
+import sys
 import time
 from typing import Optional
 
@@ -106,12 +107,23 @@ def status(as_json: bool = typer.Option(False, "--json", help="Output JSON")) ->
 @server_app.command("connect")
 def server_connect(
     url: str = typer.Option(..., "--url", prompt=True, help="Server URL, e.g. https://192.168.0.108:8443"),
-    api_key: str = typer.Option(..., "--api-key", prompt=True, hide_input=True, help="API key (stored securely in OS keychain)"),
+    api_key: Optional[str] = typer.Option(None, "--api-key", help="API key (stored securely in OS keychain)"),
+    api_key_stdin: bool = typer.Option(False, "--api-key-stdin", help="Read API key from stdin to avoid shell history/argv exposure"),
     ca_cert: str = typer.Option("", "--ca-cert", help="Path to local server CA/cert PEM"),
     llama_bin: str = typer.Option("", "--llama-bin", help="Path to local llama-server binary for Mode A"),
     streams: int = typer.Option(4, "--streams", min=1, max=16),
 ) -> None:
     """Pair this client with a ModelVault server and store API key in OS keychain."""
+    if api_key_stdin:
+        key_val = sys.stdin.read().strip()
+        if not key_val:
+            _die(ValueError("No API key received on stdin."))
+    elif api_key is not None:
+        key_val = api_key.strip()
+    else:
+        key_val = typer.prompt("API key", hide_input=True).strip()
+    if not key_val:
+        _die(ValueError("API key cannot be empty."))
     cfg = ClientConfig.load()
     cfg.server_url = url.rstrip("/")
     cfg.ca_cert_path = ca_cert
@@ -119,12 +131,12 @@ def server_connect(
     cfg.transfer_streams = streams
     cfg.verify_tls = True
     try:
-        client = ModelVaultClient(cfg, api_key=api_key)
+        client = ModelVaultClient(cfg, api_key=key_val)
         st = client.status()
     except ModelVaultClientError as exc:
         _die(exc)
     cfg.save()
-    store_api_key(api_key)
+    store_api_key(key_val)
     console.print(f"[green]Connected[/green] to {cfg.server_url} (server v{st['version']}). Key saved securely in OS keychain; config saved to {config_path()}.")
 
 
