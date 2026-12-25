@@ -2,11 +2,14 @@
 
 > **Status:** Preparation checklist for Phase 1. Windows PC has not yet been inspected directly.
 
-## Target Machine (User-Provided)
-- Intel i5-8400 (6 cores), 16 GB RAM, Intel UHD 630 (no NVIDIA GPU)
-- ~800 GB storage
-- Ethernet connection to home router
-- Accessed remotely via Chrome Remote Desktop (for admin only)
+## Target Machine (Verified 2026-12-25 via CRD)
+- Microsoft Windows 10 Pro (`10.0.19045`, Build `19045`), `H110M-H`
+- Intel Core `i5-8400` @ `2.80 GHz` (6 cores / 6 threads), `16,263 MB` RAM (`11,375 MB` available at idle), Intel UHD 630 (no NVIDIA GPU)
+- Drives: `C:\` (`122.39 GB` free), `D:\` (`93.80 GB` free), **`E:\` (`310.25 GB` free — recommended storage root)**
+- NIC: `Realtek PCIe GbE Family Controller`, IP `192.168.0.108/24`, profile `Private`, **negotiated link speed currently `100 Mbps`** (bottleneck!)
+- Firewall: `Domain`, `Private`, `Public` all enabled (`NotConfigured` default inbound = block)
+- Co-located service: `homevault.service` running in `C:\Users\Admin\Documents\HomeVault` — keep ModelVault isolated
+- Tools verified: `uv`, `git 2.55.0`, `py` (`3.15.0`, `3.12.10`, `CPython 3.13.18`), `node`, `curl.exe`
 
 ## Phase 1 Inspection Checklist
 Run these commands in PowerShell on the Windows PC to record verified facts:
@@ -22,12 +25,11 @@ git --version
 
 ## Planned Directory Layout (Outside Git)
 ```text
-D:\ModelVault\
+E:\ModelVault\
 ├── models\       # MODELVAULT_STORAGE_DIR (authoritative weights; never in Git)
 ├── data\         # MODELVAULT_DB_PATH (SQLite database + WAL files)
 └── logs\         # Rotating server logs
 ```
-*(Adjust drive letter to match the ~800 GB volume.)*
 
 ## Firewall Rule (LAN Only)
 Once the Phase 1 server port is finalized (default `8000`), allow inbound TCP **only on the Private/Home network profile** — never Public:

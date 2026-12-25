@@ -24,4 +24,5 @@ This document tracks honest architectural, hardware, and runtime limitations. Up
 - **LAN-only initially**: Remote access outside the home network is deferred until after LAN stability is proven (ADR-0006).
 - **Plaintext HTTP risk during local PoC**: Real production API keys must never be sent over plaintext HTTP. Use HTTPS with a locally trusted development certificate (or isolated temporary throwaway test credentials) during Phase 1 PoC, and enforce TLS or WireGuard for persistent use.
 - **Manual model ingestion**: Automated downloading/syncing from Hugging Face or other registries is out of scope for the initial release.
-- **Windows PC not yet directly inspected**: All Windows specifications in Phase 0 docs are user-provided and must be verified on the PC during Phase 1.
+- **Windows PC verified (2026-12-25)**: `100 Mbps` negotiated Ethernet link on `Realtek PCIe GbE Family Controller` (`192.168.0.108`), and MacBook Air M5 Wi-Fi is `802.11n` 2.4 GHz (`144 Mbps` PHY). Both ends bottleneck Mode A cold-loading until upgraded to 1 Gbps Ethernet / 5 GHz Wi-Fi.
+- **Co-located Windows service**: `homevault.service` shares the Windows PC (`11.38 GB` RAM available at idle out of `16.26 GB` total).
