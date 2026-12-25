@@ -1,6 +1,6 @@
 # ADR-0005: Central Model Storage & Format Compatibility Strategy
 
-- **Status:** Proposed (pending Phase 1)
+- **Status:** Accepted (GGUF verified cross-platform in Phase 1)
 - **Date:** 2026-12-25
 
 ## Context
@@ -17,6 +17,5 @@ The Windows PC (~800 GB storage) is the single authoritative store for model wei
    - **MLX-compatible format**: Mac-only (Mode A via `mlx-lm`); explicitly marked incompatible with Mode B (Windows CPU).
 4. **Immutable content verification**: Record SHA-256 per file at registration time and verify integrity during or after transfer.
 
-## Consequences
-- GGUF is the natural first format to test in Phase 1 because a single small GGUF file validates **both** Mode A and Mode B.
-- Multi-file formats (Safetensors/MLX) require the manifest/file table in SQLite to support 1-to-N files per model version from day one.
+## Storage Location (Verified)
+- Windows central storage root defaults to `E:\ModelVault\models\` (`310.25 GB` free on `E:\` at Phase 1 inspection), strictly separated from `HomeVault` (`C:\Users\Admin\Documents\HomeVault`).

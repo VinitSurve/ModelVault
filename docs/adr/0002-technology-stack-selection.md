@@ -1,6 +1,6 @@
 # ADR-0002: Technology Stack Selection
 
-- **Status:** Proposed (pending Phase 1 verification)
+- **Status:** Accepted (validated by Phase 1 experiments, 2026-12-25)
 - **Date:** 2026-12-25
 
 ## Context
@@ -12,10 +12,11 @@ We need a maintainable, lightweight, cross-platform stack suitable for a persona
 - **CLI**: Python CLI consuming the versioned REST API (`/api/v1`).
 - **Dashboard**: React + TypeScript (built with Vite).
 - **Model File Transfer**: Authenticated HTTP streaming with `Range` (`206 Partial Content`) and SHA-256 verification.
-- **Inference Runtimes (to benchmark in Phase 1)**:
-  - Windows PC (Mode B): `llama.cpp` CPU build (`llama-server` / bindings) with AVX2.
-  - MacBook Air (Mode A): compare `llama.cpp` (Metal) and `MLX` / `MLX-LM`.
-- **Deployment on Windows**: Prefer native Python process/service initially to avoid WSL2/Docker Desktop memory overhead on a 16 GB PC. Keep Docker Compose optional with external host bind-mounts for storage and database.
+- **Inference Runtimes (verified in Phase 1)**:
+  - Windows PC (Mode B): `llama.cpp` `1.2.0-dev` (`build 13710`, `win-cpu-x64`) — `46.7–51.2 tok/s` on `Qwen2.5-0.5B Q4_K_M`, `0.997 s` load.
+  - MacBook Air (Mode A): `llama.cpp` `1.2.0-dev` (`build 13710`, `macos-arm64`, `MTL0: Apple M5`) — `225.0–229.3 tok/s` on `Qwen2.5-0.5B Q4_K_M`, `7.04 s` load from RAM disk.
+  - `MLX` / `MLX-LM`: deferred for optional Mac-only format adapter because GGUF cannot run natively on MLX and MLX cannot run on Windows CPU.
+- **Deployment on Windows**: Native Python virtual environment (`uv` + Python `3.12`) at `E:\ModelVault\` to minimize RAM overhead on a 16 GB host running alongside `HomeVault`. Docker Compose kept optional with external bind-mounts.
 
 ## Alternatives Considered
 - **PostgreSQL**: Unnecessary daemon and RAM overhead for a single-user personal repository.

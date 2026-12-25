@@ -55,7 +55,7 @@
 | 3 | `reasoning` | `0.0223` | `0.5761` | `2,457.6` (`n=41`) | **`227.3`** (`n=128`) | 24 |
 
 ### Correctness & Repeatability
-- **Cross-run repeatability:** `factual` (`1/3` unique), `structured` (`1/3` unique), `reasoning` (`1/3` unique) — **100% consistent across all 3 runs**.
+- **Cross-run repeatability:** `factual` (`1` unique output across `3` runs), `structured` (`1` unique output across `3` runs), `reasoning` (`1` unique output across `3` runs) — **3/3 identical outputs for every prompt**.
 - `factual`: Accurate SYN / SYN-ACK / ACK explanation in all 3 runs.
 - `structured`: Valid JSON `["Red", "Blue", "Yellow"]` in markdown fences (Title Case rather than bare lowercase JSON — minor 0.5B instruction drift, matching Windows output).
 - `reasoning`: Identical valid setup, truncated at `max_tokens=128` before final integer `4`.
