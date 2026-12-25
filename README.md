@@ -2,16 +2,16 @@
 
 ModelVault is a personal, centralized AI model repository and hybrid inference management platform designed for a two-machine home setup: a **Windows PC** acting as the authoritative model store and CPU remote inference host, and an **Apple Silicon MacBook Air (M5)** acting as a local accelerated inference client and control terminal.
 
-> **Current Phase:** Phase 1 — Technical feasibility (hardware inspection & LAN baseline in progress).
-> **Documentation Completion:** ~90% of Phase 0 foundation docs complete (updated as experiments yield evidence).
+> **Current Phase:** Phase 1 — Technical feasibility **complete** (awaiting review before Phase 2).
+> **Documentation Completion:** ~95% of Phase 0–1 docs, ADRs, and experiment reports complete.
 >
 > | Area | Verified Working Progress | Status |
 > |---|---|---|
-> | Infrastructure (Git, layout, docs, CI) | 25% | Repo, branches, `.gitignore`, ADRs, and Phase 1 plan complete; no CI/deploy yet |
-> | Core functionality (server, registry, DB) | 0% | Not started (starts Phase 2) |
-> | Inference (Mode A & Mode B) | 0% | Not started (Phase 1 PoCs pending) |
-> | Security (TLS, keys, scopes, audit) | 0% | Designed only; not yet implemented |
-> | Testing & benchmarks | 5% | Link/secret/gitignore checks done; Mac Wi-Fi & swap baseline recorded |
+> | Infrastructure (Git, layout, docs, CI) | 35% | Repo, branches, `.gitignore`, ADRs, Windows/Mac baselines, and isolated PoC harness complete |
+> | Core functionality (server, registry, DB) | 0% | Not started (starts Phase 2 after review) |
+> | Inference (Mode A & Mode B PoCs) | 100% *(PoC)* / 0% *(prod)* | Both Mode A (`227 tok/s` M5 Metal, RAM disk) and Mode B (`50 tok/s` i5-8400 CPU) verified end-to-end |
+> | Security (TLS, keys, scopes, audit) | 15% | PoC TLS cert pinning + `401`/`403` ephemeral SHA-256 keys verified; persistent SQLite key lifecycle starts Phase 3 |
+> | Testing & benchmarks | 40% | Real LAN bench, Exp A, and Exp B measured & logged; no production pytest suite yet |
 
 ## Core Architecture: Hybrid Inference
 
