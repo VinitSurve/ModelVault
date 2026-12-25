@@ -222,10 +222,10 @@ export const KeysPage: React.FC<{
               {keys.map((k) => (
                 <tr key={k.id}>
                   <td><code className="inline-code">{k.prefix}</code><div style={{ fontSize: 11.5, color: "var(--ink-dim)" }}>{k.name || "—"}</div></td>
-                  <td>{k.device_name}<div style={{ fontSize: 11.5, color: "var(--ink-dim)" }}>{k.project_name}</div></td>
+                  <td style={{ whiteSpace: "nowrap" }}>{k.device_name}<div style={{ fontSize: 11.5, color: "var(--ink-dim)" }}>{k.project_name}</div></td>
                   <td><div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>{k.scopes.map((s) => <span className="badge badge-neutral mono" key={s}>{s}</span>)}</div></td>
                   <td><span className={`badge ${k.status === "active" ? "badge-green" : "badge-red"}`}>{k.status}</span></td>
-                  <td className="mono" style={{ fontSize: 12 }}>{fmtTime(k.last_used_at)}</td>
+                  <td className="mono" style={{ fontSize: 12, whiteSpace: "nowrap" }}>{fmtTime(k.last_used_at)}</td>
                   <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
                     {k.status === "active" && (
                       <>

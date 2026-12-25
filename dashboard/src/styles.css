@@ -125,6 +125,7 @@ input, select, textarea {
   font-size: 13px;
   outline: none;
 }
+select { padding-right: 26px; }
 input:focus, select:focus, textarea:focus { border-color: var(--accent); }
 label.field { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--ink-muted); }
 

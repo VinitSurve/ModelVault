@@ -49,6 +49,7 @@ function loadSettings(): ConnectionSettings {
 export default function App() {
   const [nav, setNav] = useState<NavKey>("overview");
   const [settings, setSettings] = useState<ConnectionSettings>(loadSettings);
+  const [draftSettings, setDraftSettings] = useState<ConnectionSettings>(loadSettings);
   const [serverStatus, setServerStatus] = useState<ServerStatus | null>(null);
   const [connError, setConnError] = useState<string>("");
   const [models, setModels] = useState<ModelRecord[]>([]);
@@ -73,6 +74,11 @@ export default function App() {
     if (!settings.serverUrl) {
       setServerStatus(null);
       setConnError("Configure your Windows ModelVault server URL in Settings.");
+      return;
+    }
+    if (!settings.apiKey) {
+      setServerStatus(null);
+      setConnError("Enter an API key in Settings and click Test & Connect.");
       return;
     }
     try {
@@ -103,6 +109,7 @@ export default function App() {
 
   function saveSettings(next: ConnectionSettings) {
     setSettings(next);
+    setDraftSettings(next);
     // Keep API key in sessionStorage ONLY (never persisted in localStorage).
     localStorage.setItem(
       SETTINGS_KEY,
@@ -210,35 +217,42 @@ export default function App() {
           <AuditPage events={auditEvents} />
         ) : nav === "settings" ? (
           <div className="content">
-            <div className="panel" style={{ maxWidth: 680 }}>
+            <form
+              className="panel"
+              style={{ maxWidth: 680 }}
+              onSubmit={(e) => {
+                e.preventDefault();
+                saveSettings(draftSettings);
+              }}
+            >
               <div className="panel-title" style={{ marginBottom: 14 }}>Connection & Runtime Settings</div>
               <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-                <label className="field">
+                <label className="field" htmlFor="mv-server-url">
                   Windows Server URL
-                  <input value={settings.serverUrl} onChange={(e) => saveSettings({ ...settings, serverUrl: e.target.value })} placeholder="https://192.168.0.108:8443" />
+                  <input id="mv-server-url" name="serverUrl" value={draftSettings.serverUrl} onChange={(e) => setDraftSettings({ ...draftSettings, serverUrl: e.target.value })} placeholder="https://192.168.0.108:8443" />
                 </label>
-                <label className="field">
+                <label className="field" htmlFor="mv-api-key">
                   API Key (stored in browser session memory only — never written to localStorage)
-                  <input type="password" value={settings.apiKey} onChange={(e) => saveSettings({ ...settings, apiKey: e.target.value })} placeholder="mv_live_..." />
+                  <input id="mv-api-key" name="apiKey" type="password" autoComplete="off" value={draftSettings.apiKey} onChange={(e) => setDraftSettings({ ...draftSettings, apiKey: e.target.value })} placeholder="mv_live_..." />
                 </label>
-                <label className="field">
+                <label className="field" htmlFor="mv-local-bridge">
                   Mac-Local llama-server Bridge URL (for Mode A in Inference Studio)
-                  <input value={settings.localLlamaUrl} onChange={(e) => saveSettings({ ...settings, localLlamaUrl: e.target.value })} placeholder="http://127.0.0.1:18091" />
+                  <input id="mv-local-bridge" name="localLlamaUrl" value={draftSettings.localLlamaUrl} onChange={(e) => setDraftSettings({ ...draftSettings, localLlamaUrl: e.target.value })} placeholder="http://127.0.0.1:18091" />
                 </label>
-                <label className="field">
+                <label className="field" htmlFor="mv-default-mode">
                   Default Inference Mode
-                  <select value={settings.defaultMode} onChange={(e) => saveSettings({ ...settings, defaultMode: e.target.value as ConnectionSettings["defaultMode"] })}>
+                  <select id="mv-default-mode" name="defaultMode" value={draftSettings.defaultMode} onChange={(e) => setDraftSettings({ ...draftSettings, defaultMode: e.target.value as ConnectionSettings["defaultMode"] })}>
                     <option value="auto">Automatic recommendation</option>
                     <option value="mac-local">Mac Local (M5 Metal)</option>
                     <option value="pc-remote">PC Remote (Windows CPU)</option>
                   </select>
                 </label>
                 <div className="toolbar">
-                  <button type="button" className="btn btn-primary" onClick={() => void refreshAll()}>Test & Connect</button>
+                  <button type="submit" className="btn btn-primary">Test & Connect</button>
                   {connError ? <span style={{ color: "var(--red)", fontSize: 12.5 }}>{connError}</span> : serverStatus ? <span style={{ color: "var(--green)", fontSize: 12.5 }}>Connected to {serverStatus.system.hostname}</span> : null}
                 </div>
               </div>
-            </div>
+            </form>
           </div>
         ) : nav === "library" ? (
           <div className="content">
@@ -285,7 +299,7 @@ export default function App() {
                             <button type="button" className="btn btn-sm" style={{ marginRight: 6 }} onClick={async () => { const r = await api.verifyModel(m.id); setActionMsg(`Verified ${m.slug}: ${r.versions.map((x) => `${x.version_tag}=${x.status}`).join(", ")}`); await refreshAll(); }}>
                               <ShieldCheck size={12} /> Verify
                             </button>
-                            <button type="button" className="btn btn-sm btn-danger" onClick={() => { setDeleteTarget(m); setDeleteFilesChecked(false); }}>
+                            <button type="button" className="btn btn-sm btn-danger" aria-label={`Remove ${m.display_name}`} onClick={() => { setDeleteTarget(m); setDeleteFilesChecked(false); }}>
                               <Trash2 size={12} />
                             </button>
                           </td>
@@ -314,7 +328,11 @@ export default function App() {
               <div className="panel">
                 <div className="metric-label">Models / Versions</div>
                 <div className="metric-value">{serverStatus ? `${serverStatus.counts.models} / ${serverStatus.counts.versions}` : "—"}</div>
-                <div className="metric-sub">{serverStatus ? `${serverStatus.counts.devices} devices · ${serverStatus.counts.active_keys} active keys` : "—"}</div>
+                <div className="metric-sub">
+                  {serverStatus
+                    ? `${serverStatus.counts.devices} ${serverStatus.counts.devices === 1 ? "device" : "devices"} · ${serverStatus.counts.active_keys} ${serverStatus.counts.active_keys === 1 ? "active key" : "active keys"}`
+                    : "—"}
+                </div>
               </div>
               <div className="panel">
                 <div className="metric-label">Windows RAM Free</div>
