@@ -65,11 +65,15 @@ MODELVAULT_DASHBOARD_DIST=$RepoDir\dashboard\dist
     Write-Host "Wrote config to $EnvFile"
 }
 
+Write-Host "[5/5] Ensuring MODELVAULT_KEY_PEPPER is configured in $EnvFile ..."
+& "$VenvDir\Scripts\modelvault-server.exe" init-pepper --env-file $EnvFile | Out-Null
+
 Write-Host ""
 Write-Host "ModelVault Windows setup complete."
 Write-Host "Next steps:"
-Write-Host "  1. (Elevated PowerShell) Allow LAN port on Private profile ONLY:"
+Write-Host "  1. Restrict ACLs on $EnvFile, $CertsDir\server-key.pem, $DataDir, and $ModelsDir to SYSTEM, Administrators, and your user."
+Write-Host "  2. (Elevated PowerShell) Allow LAN port on Private profile ONLY:"
 Write-Host "     New-NetFirewallRule -DisplayName 'ModelVault HTTPS LAN' -Direction Inbound -Protocol TCP -LocalPort 8443 -Action Allow -Profile Private"
-Write-Host "  2. Create your initial admin key (save plaintext key immediately):"
-Write-Host "     $VenvDir\Scripts\modelvault-server.exe bootstrap --device-name windows-admin --platform windows"
-Write-Host "  3. Start server: .\deploy\windows\start.ps1 -RootDir $RootDir"
+Write-Host "  3. Create your initial admin key in Windows Credential Manager (zero plaintext printed):"
+Write-Host "     $VenvDir\Scripts\modelvault-server.exe bootstrap --device-name windows-admin --platform windows --project-name personal --store-keyring --expires-days 7"
+Write-Host "  4. Start server: .\deploy\windows\start.ps1 -RootDir $RootDir"
