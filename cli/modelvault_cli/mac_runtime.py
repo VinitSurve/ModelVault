@@ -458,12 +458,18 @@ def mac_load_model(
         )
 
         t_load = time.perf_counter()
+        cors_list = ["http://127.0.0.1:5173", "http://localhost:5173"]
+        if cfg.server_url:
+            srv_origin = cfg.server_url.rstrip("/")
+            if srv_origin not in cors_list:
+                cors_list.append(srv_origin)
         proc = subprocess.Popen(
             [
                 llama_bin,
                 "-m", str(target_file),
                 "--host", "127.0.0.1",
                 "--port", str(cfg.mac_local_port),
+                "--cors-origins", ",".join(cors_list),
                 "-c", str(context_size),
                 "-ngl", "99",
             ],

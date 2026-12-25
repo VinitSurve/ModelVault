@@ -164,6 +164,7 @@ class WindowsCpuRuntime:
                 "-m", str(model_path),
                 "--host", "127.0.0.1",
                 "--port", str(self.settings.llama_internal_port),
+                "--cors-origins", "localhost",
                 "-c", str(ctx),
                 "-t", str(n_threads),
             ]
