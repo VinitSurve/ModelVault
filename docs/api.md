@@ -1,6 +1,6 @@
 # API Design (Draft — `/api/v1`)
 
-> **Status:** Design draft for Phase 2–4 implementation. No endpoints are implemented yet.
+> **Status:** Implemented in `server/app/api/v1/` (covered by automated pytest suite).
 
 ## Conventions
 - **Base path:** `/api/v1`

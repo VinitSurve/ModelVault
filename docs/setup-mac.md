@@ -1,6 +1,6 @@
 # Mac Setup Guide (Client & Mode A Local Inference)
 
-> **Status:** Reflects locally observed MacBook Air environment in Phase 0. Inference runtimes are not yet installed.
+> **Status:** Active production setup guide. Isolated `cli/.venv` uses Python 3.12 via `uv`.
 
 ## Observed Environment (Phase 0)
 - **Hardware:** Apple M5 (`RELEASE_ARM64_T8142`, `arm64`), 16 GB unified memory

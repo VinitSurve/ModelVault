@@ -1,6 +1,6 @@
 # Windows Setup Guide (Central Server)
 
-> **Status:** Preparation checklist for Phase 1. Windows PC has not yet been inspected directly.
+> **Status:** Active production setup guide. Use `deploy\windows\setup.ps1` for isolated deployment under `E:\ModelVault\`.
 
 ## Target Machine (Verified 2026-12-25 via CRD)
 - Microsoft Windows 10 Pro (`10.0.19045`, Build `19045`), `H110M-H`

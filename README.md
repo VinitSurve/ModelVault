@@ -73,7 +73,13 @@ ModelVault/
 
 ## Execution Roadmap
 
-- **Phase 0 — Repository and architecture** *(Complete once reviewed)*
+- **Current Release:** `v0.2.0` (`develop` branch) — full-stack implementation complete and tested across server, CLI, Mac-local M5 runtime, Windows CPU runtime, and React + TypeScript dashboard.
+- **Documentation Index:**
+  - [CLI Reference](docs/cli-reference.md)
+  - [Dashboard Guide](docs/dashboard-guide.md)
+  - [Model Ingestion Guide](docs/model-ingestion.md)
+  - [Troubleshooting](docs/troubleshooting.md)
+  - [Backup & Recovery](docs/backup-and-recovery.md)
 - **Phase 1 — Technical feasibility** *(Next: LAN benchmark, Experiment A, Experiment B)*
 - **Phase 2 — Core server** (registry, storage manager, SQLite, health/status, range streaming)
 - **Phase 3 — Authentication** (API keys, devices, projects, permissions, revocation, audit logs)

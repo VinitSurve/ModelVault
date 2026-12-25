@@ -1,6 +1,6 @@
 # Database Schema Design (SQLite — Draft)
 
-> **Status:** Design draft for Phase 2–3 implementation. No database or migration code exists yet.
+> **Status:** Implemented in `server/migrations/0001_initial.sql` (SQLite WAL mode, foreign keys enforced).
 
 ## Principles
 - **Engine:** SQLite 3 with `PRAGMA foreign_keys = ON;` and `PRAGMA journal_mode = WAL;`.
