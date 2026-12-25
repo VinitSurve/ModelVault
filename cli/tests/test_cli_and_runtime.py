@@ -310,3 +310,89 @@ def test_ownership_verification_rejects_unrelated_and_reused_disks(tmp_path: pat
     assert ok is True and reason == "detached"
     assert len(run_calls) == 1
     assert run_calls[0][0] == ["hdiutil", "detach", "-force", "/dev/disk4"]
+
+
+def test_create_ram_disk_rollback_on_format_and_sentinel_failures(tmp_path: pathlib.Path, monkeypatch):
+    import modelvault_cli.mac_runtime as mr
+
+    fake_volumes = tmp_path / "Volumes"
+    fake_volumes.mkdir()
+    real_path = mr.pathlib.Path
+    monkeypatch.setattr(mr.pathlib, "Path", lambda p: fake_volumes if p == "/Volumes" else real_path(p))
+
+    monkeypatch.setattr(mr.subprocess, "check_output", lambda *a, **kw: "/dev/disk42\n")
+
+    class FakeOk:
+        returncode = 0
+        stdout = ""
+        stderr = ""
+
+    # Case 1: format fails AND device is verified unformatted virtual RAM disk -> safely detached
+    run_calls = []
+    def fake_run_fmt_fail(cmd, *a, **kw):
+        run_calls.append(cmd)
+        if cmd[0] == "diskutil" and cmd[1] == "erasevolume":
+            raise mr.subprocess.CalledProcessError(1, cmd, stderr=b"format boom")
+        return FakeOk()
+
+    monkeypatch.setattr(mr.subprocess, "run", fake_run_fmt_fail)
+    monkeypatch.setattr(mr, "_get_diskutil_info", lambda target: {
+        "DeviceIdentifier": "disk42",
+        "VirtualOrPhysical": "Virtual",
+        "BusProtocol": "Disk Image",
+        "Internal": False,
+        "Ejectable": True,
+        "VolumeName": "",
+        "MountPoint": "",
+    })
+    with pytest.raises(mr.subprocess.CalledProcessError):
+        mr._create_ram_disk(64, vol_name="MV_RAMDISK_ROLLBACK1", owner_token="t" * 32)
+    assert ["hdiutil", "detach", "-force", "/dev/disk42"] in run_calls
+
+    # Case 2: format fails AND ownership check fails (internal disk!) -> NOT detached, manual recovery raised
+    run_calls.clear()
+    monkeypatch.setattr(mr, "_get_diskutil_info", lambda target: {
+        "DeviceIdentifier": "disk42",
+        "VirtualOrPhysical": "Virtual",
+        "BusProtocol": "Apple Fabric",
+        "Internal": True,
+        "Ejectable": False,
+        "VolumeName": "",
+        "MountPoint": "",
+    })
+    with pytest.raises(RuntimeError, match="Manual recovery required"):
+        mr._create_ram_disk(64, vol_name="MV_RAMDISK_ROLLBACK2", owner_token="t" * 32)
+    assert not any(c[0] == "hdiutil" and c[1] == "detach" for c in run_calls)
+
+    # Case 3: format succeeds, sentinel write fails, verified formatted virtual disk -> safely detached
+    vol3 = fake_volumes / "MV_RAMDISK_ROLLBACK3"
+    vol3.mkdir()
+    run_calls.clear()
+    monkeypatch.setattr(mr.subprocess, "run", lambda cmd, *a, **kw: (run_calls.append(cmd), FakeOk())[1])
+    monkeypatch.setattr(mr, "_get_diskutil_info", lambda target: {
+        "DeviceIdentifier": "disk42",
+        "VirtualOrPhysical": "Virtual",
+        "BusProtocol": "Disk Image",
+        "Internal": False,
+        "Ejectable": True,
+        "VolumeName": "MV_RAMDISK_ROLLBACK3",
+        "MountPoint": str(vol3),
+    })
+    orig_write = real_path.write_text
+    def fail_sentinel(self, *a, **kw):
+        if self.name == mr._OWNER_SENTINEL_NAME:
+            raise OSError("read-only volume")
+        return orig_write(self, *a, **kw)
+    monkeypatch.setattr(real_path, "write_text", fail_sentinel)
+    with pytest.raises(OSError, match="read-only volume"):
+        mr._create_ram_disk(64, vol_name="MV_RAMDISK_ROLLBACK3", owner_token="t" * 32)
+    assert ["hdiutil", "detach", "-force", "/dev/disk42"] in run_calls
+
+    # Case 4: format succeeds, sentinel write fails, diskutil fails -> NOT detached, manual recovery raised
+    run_calls.clear()
+    def boom_diskutil(target):
+        raise RuntimeError("diskutil crashed")
+    monkeypatch.setattr(mr, "_get_diskutil_info", boom_diskutil)
+    with pytest.raises(RuntimeError, match="Manual recovery required"):
+        mr._create_ram_disk(64, vol_name="MV_RAMDISK_ROLLBACK3", owner_token="t" * 32)
+    assert not any(c[0] == "hdiutil" and c[1] == "detach" for c in run_calls)

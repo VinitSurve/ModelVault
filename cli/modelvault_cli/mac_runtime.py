@@ -172,6 +172,45 @@ def _verify_ram_disk_ownership(
     return True, "verified"
 
 
+def _verify_virtual_ram_disk_device(dev: str, *, expected_volume: str = "", formatted: bool = False) -> tuple[bool, str]:
+    """Verify a newly attached (possibly unformatted/no-sentinel) virtual RAM disk before rollback detach."""
+    if not _DEV_DISK_RE.match(dev or ""):
+        return False, f"Invalid disk device identifier {dev!r}; manual recovery required."
+    try:
+        whole = _get_diskutil_info(dev)
+    except Exception as exc:
+        return False, f"Unable to inspect {dev} via diskutil ({exc}); manual recovery required."
+    if whole.get("Internal") is not False:
+        return False, f"Refusing rollback detach of internal disk {dev}; manual recovery required."
+    if whole.get("Ejectable") is not True:
+        return False, f"Refusing rollback detach of non-ejectable disk {dev}; manual recovery required."
+    if whole.get("VirtualOrPhysical") != "Virtual":
+        return False, f"Refusing rollback detach of non-virtual disk {dev} ({whole.get('VirtualOrPhysical')}); manual recovery required."
+    if whole.get("BusProtocol") not in _ALLOWED_RAMDISK_PROTOCOLS:
+        return False, f"Refusing rollback detach of disk {dev} with protocol {whole.get('BusProtocol')!r}; manual recovery required."
+    if not formatted:
+        if str(whole.get("VolumeName") or "") or str(whole.get("MountPoint") or ""):
+            return False, f"Refusing rollback detach of already-named/mounted disk {dev}; manual recovery required."
+        return True, "verified_unformatted_ramdisk"
+
+    if not expected_volume or not expected_volume.startswith(_RAM_DISK_VOL_PREFIX):
+        return False, f"Invalid expected volume {expected_volume!r}; manual recovery required."
+    mount_dir = pathlib.Path("/Volumes") / expected_volume
+    if mount_dir.parent != pathlib.Path("/Volumes") or not mount_dir.is_dir():
+        return False, f"Expected mount point {mount_dir} missing during rollback; manual recovery required."
+    try:
+        vol = _get_diskutil_info(str(mount_dir))
+    except Exception as exc:
+        return False, f"Unable to inspect {mount_dir} via diskutil ({exc}); manual recovery required."
+    whole_id = str(whole.get("DeviceIdentifier") or "")
+    vol_id = str(vol.get("DeviceIdentifier") or "")
+    if not whole_id or (vol_id != whole_id and not vol_id.startswith(f"{whole_id}s")):
+        return False, f"Device mismatch during rollback: {dev} ({whole_id}) != {mount_dir} ({vol_id}); manual recovery required."
+    if vol.get("VolumeName") != expected_volume:
+        return False, f"Volume name mismatch during rollback ({vol.get('VolumeName')!r}); manual recovery required."
+    return True, "verified_formatted_ramdisk"
+
+
 def _create_ram_disk(size_mb: int, vol_name: str = "", owner_token: str = "") -> tuple[str, pathlib.Path, str, str]:
     volume = vol_name or f"{_RAM_DISK_VOL_PREFIX}{secrets.token_hex(4).upper()}"
     token = owner_token or secrets.token_hex(16)
@@ -188,11 +227,33 @@ def _create_ram_disk(size_mb: int, vol_name: str = "", owner_token: str = "") ->
     if not m:
         raise RuntimeError(f"Could not parse RAM disk device from output: {out!r}")
     dev = m.group(1)
-    subprocess.run(["diskutil", "erasevolume", "HFS+", volume, dev], check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    mount_dir = pathlib.Path(f"/Volumes/{volume}")
-    sentinel = mount_dir / _OWNER_SENTINEL_NAME
-    sentinel.write_text(json.dumps({"owner": "modelvault", "owner_token": token, "volume": volume}), encoding="utf-8")
-    return dev, mount_dir, volume, token
+    formatted = False
+    sentinel_written = False
+    try:
+        subprocess.run(["diskutil", "erasevolume", "HFS+", volume, dev], check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        formatted = True
+        mount_dir = pathlib.Path("/Volumes") / volume
+        sentinel = mount_dir / _OWNER_SENTINEL_NAME
+        sentinel.write_text(json.dumps({"owner": "modelvault", "owner_token": token, "volume": volume}), encoding="utf-8")
+        sentinel_written = True
+        return dev, mount_dir, volume, token
+    except BaseException as exc:
+        if sentinel_written:
+            detached, detail = _detach_ram_disk(dev, expected_volume=volume, expected_token=token)
+        else:
+            ok, reason = _verify_virtual_ram_disk_device(dev, expected_volume=volume, formatted=formatted)
+            if ok:
+                proc = subprocess.run(["hdiutil", "detach", "-force", dev], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+                detached = proc.returncode == 0
+                detail = "detached" if detached else f"hdiutil detach failed ({proc.returncode}): {(proc.stderr or proc.stdout or '').strip()}"
+            else:
+                detached, detail = False, reason
+        if not detached:
+            logger.error("RAM-disk creation failed and safe rollback was skipped/failed for %s (%s): %s. Manual recovery required.", dev, volume, detail)
+            raise RuntimeError(
+                f"RAM-disk setup failed ({exc}); rollback NOT performed for {dev} ({volume}): {detail}. Manual recovery required."
+            ) from exc
+        raise
 
 
 def _detach_ram_disk(dev: str, *, expected_volume: str = "", expected_token: str = "") -> tuple[bool, str]:
