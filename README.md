@@ -2,16 +2,21 @@
 
 ModelVault is a personal, centralized AI model repository and hybrid inference management platform designed for a two-machine home setup: a **Windows PC** acting as the authoritative model store and CPU remote inference host, and an **Apple Silicon MacBook Air (M5)** acting as a local accelerated inference client and control terminal.
 
-> **Current Phase:** Phase 1 — Technical feasibility **complete** (awaiting review before Phase 2).
-> **Documentation Completion:** ~95% of Phase 0–1 docs, ADRs, and experiment reports complete.
+> **Current Release:** `v0.2.0` (`develop` branch) — complete production-quality implementation verified end-to-end across Windows PC (`i5-8400`, CPU) and MacBook Air (`M5`, Metal).
+> **Documentation Completion:** 100% of planned architecture, ADR, API, DB schema, security, setup, CLI, dashboard, ingestion, troubleshooting, backup, and benchmark docs complete.
 >
 > | Area | Verified Working Progress | Status |
 > |---|---|---|
-> | Infrastructure (Git, layout, docs, CI) | 35% | Repo, branches, `.gitignore`, ADRs, Windows/Mac baselines, and isolated PoC harness complete |
-> | Core functionality (server, registry, DB) | 0% | Not started (starts Phase 2 after review) |
-> | Inference (Mode A & Mode B PoCs) | 100% *(PoC)* / 0% *(prod)* | Both Mode A (`227 tok/s` M5 Metal, RAM disk) and Mode B (`50 tok/s` i5-8400 CPU) verified end-to-end |
-> | Security (TLS, keys, scopes, audit) | 15% | PoC TLS cert pinning + `401`/`403` ephemeral SHA-256 keys verified; persistent SQLite key lifecycle starts Phase 3 |
-> | Testing & benchmarks | 40% | Real LAN bench, Exp A, and Exp B measured & logged; no production pytest suite yet |
+> | Infrastructure (Git, CI, deploy scripts) | 95% | `main`/`develop`, `.github/workflows/ci.yml`, Windows/Mac setup/start/stop/backup, Docker Compose |
+> | Core server (FastAPI, SQLite, registry) | 95% | `0001_initial.sql` WAL + migrations, CRUD, versioning, GGUF header parser, SHA-256 verify |
+> | Storage & streaming | 95% | Root confinement, symlink guard, HTTP Range (`206`/`416`), 2 MiB chunk streaming (~7.8 MiB/s LAN) |
+> | Authentication & security | 95% | `HMAC-SHA-256` keys, show-once, rotation, revocation, expiry, devices, projects, 7 scopes, audit log, TLS |
+> | Mac inference (Mode A) | 90% | `diskutil image attach --noMount` RAM disk, 4-stream HTTPS Range, SHA-256, `MTL0` (`211.5–229 tok/s`), cleanup verified |
+> | PC inference (Mode B) | 90% | Managed `llama-server` CPU subprocess, single-model guard, RAM pre-flight, SSE (`49.5 tok/s`), crash recovery |
+> | Hybrid engine | 90% | `auto`/`mac-local`/`pc-remote` recommendation with explicit explanations; never picks unavailable mode |
+> | CLI (`modelvault`) | 95% | Full Typer command tree, OS Keychain (`keyring`), `--json`, `doctor`, live E2E verified |
+> | Dashboard (`dashboard/`) | 90% | React + TS + Vite, all 8 real views, `tsc` clean, visually verified in browser (bug found & fixed) |
+> | Testing & benchmarks | 90% | 20 server + 5 CLI pytest tests, real LAN bench, Exp A, Exp B, and 12-step live cross-machine E2E passing |
 
 ## Core Architecture: Hybrid Inference
 
