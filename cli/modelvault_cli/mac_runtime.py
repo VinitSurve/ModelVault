@@ -524,8 +524,33 @@ def mac_load_model(
             except subprocess.TimeoutExpired:
                 proc.kill()
         if ram_dev:
-            _detach_ram_disk(ram_dev, expected_volume=ram_vol, expected_token=ram_token)
-        clear_runtime_state()
+            detached, detach_detail = _detach_ram_disk(
+                ram_dev, expected_volume=ram_vol, expected_token=ram_token
+            )
+            if detached:
+                clear_runtime_state()
+            else:
+                logger.error(
+                    "mac_load_model failed and RAM-disk detach failed for %s (%s): %s. Preserving manual-recovery state.",
+                    ram_dev, ram_vol, detach_detail,
+                )
+                _save_manual_recovery_state(
+                    {
+                        "mode": "mac-local",
+                        "model_id": model_id,
+                        "model_slug": model_slug,
+                        "file_id": file_id,
+                        "model_size_bytes": total_size,
+                        "ram_disk_device": ram_dev,
+                        "ram_disk_volume": ram_vol,
+                        "ram_disk_owner_token": ram_token,
+                        "ram_disk_mb": size_mb,
+                        "pid": proc.pid if (proc is not None and proc.poll() is None) else None,
+                    },
+                    detach_detail,
+                )
+        else:
+            clear_runtime_state()
         raise
     finally:
         if is_main_thread:

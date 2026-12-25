@@ -428,3 +428,90 @@ def test_load_runtime_state_preserves_metadata_when_orphan_detach_fails(tmp_path
     assert preserved["ram_disk_volume"] == "MV_RAMDISK_ORPHAN1"
     assert preserved["ram_disk_owner_token"] == "k" * 32
     assert "token mismatch" in preserved["last_recovery_error"].lower()
+
+
+def test_mac_load_preserves_recovery_state_on_transfer_cancel_when_detach_fails(tmp_path: pathlib.Path, monkeypatch):
+    import modelvault_cli.mac_runtime as mr
+
+    cfg_dir = tmp_path / "cfg"
+    cfg_dir.mkdir()
+    monkeypatch.setenv("MODELVAULT_CONFIG_DIR", str(cfg_dir))
+    monkeypatch.setattr(mr.platform, "system", lambda: "Darwin")
+    monkeypatch.setattr(mr, "find_mac_llama_binary", lambda _="": "/fake/llama-server")
+    monkeypatch.setattr(mr, "check_preflight_memory", lambda *a, **kw: (True, 1024, 10**9, "OK"))
+    monkeypatch.setattr(mr, "mac_unload_model", lambda: {"unloaded": False, "detached_device": None})
+    monkeypatch.setattr(mr, "_create_ram_disk", lambda size_mb: ("/dev/disk91", tmp_path, "MV_RAMDISK_TXFAIL1", "a" * 32))
+    monkeypatch.setattr(mr, "load_api_key", lambda: "mv_test_dummy")
+    monkeypatch.setattr(mr, "get_mac_memory_snapshot", lambda: {"total_bytes": 16 * 1024**3, "available_bytes": 8 * 1024**3, "used_bytes": 8 * 1024**3, "percent": 50.0, "swap_used_mb": 0.0, "mem_free_pct": 50.0})
+    monkeypatch.setattr(mr, "_detach_ram_disk", lambda dev, **kw: (False, "resource busy during transfer cancel"))
+
+    def cancel_dl(**kw):
+        raise RuntimeError("Transfer cancelled.")
+
+    monkeypatch.setattr(mr, "download_parallel_range", cancel_dl)
+
+    with pytest.raises(RuntimeError, match="Transfer cancelled"):
+        mr.mac_load_model(
+            ClientConfig(server_url="https://127.0.0.1:8443"),
+            model_id="m-tx",
+            model_slug="tx-model",
+            file_id="f-tx",
+            total_size=2048,
+            expected_sha256="b" * 64,
+        )
+
+    state_file = cfg_dir / "mac_runtime_state.json"
+    assert state_file.is_file()
+    saved = json.loads(state_file.read_text(encoding="utf-8"))
+    assert saved["status"] == "manual_recovery_required"
+    assert saved["manual_recovery_required"] is True
+    assert saved["ram_disk_device"] == "/dev/disk91"
+    assert saved["ram_disk_volume"] == "MV_RAMDISK_TXFAIL1"
+    assert saved["ram_disk_owner_token"] == "a" * 32
+    assert "resource busy" in saved["last_recovery_error"]
+
+
+def test_mac_load_preserves_recovery_state_on_child_startup_failure_when_detach_fails(tmp_path: pathlib.Path, monkeypatch):
+    import modelvault_cli.mac_runtime as mr
+
+    cfg_dir = tmp_path / "cfg"
+    cfg_dir.mkdir()
+    monkeypatch.setenv("MODELVAULT_CONFIG_DIR", str(cfg_dir))
+    monkeypatch.setattr(mr.platform, "system", lambda: "Darwin")
+    monkeypatch.setattr(mr, "find_mac_llama_binary", lambda _="": "/fake/llama-server")
+    monkeypatch.setattr(mr, "check_preflight_memory", lambda *a, **kw: (True, 1024, 10**9, "OK"))
+    monkeypatch.setattr(mr, "mac_unload_model", lambda: {"unloaded": False, "detached_device": None})
+    monkeypatch.setattr(mr, "_create_ram_disk", lambda size_mb: ("/dev/disk92", tmp_path, "MV_RAMDISK_STARTFAIL1", "c" * 32))
+    monkeypatch.setattr(mr, "load_api_key", lambda: "mv_test_dummy")
+    monkeypatch.setattr(mr, "get_mac_memory_snapshot", lambda: {"total_bytes": 16 * 1024**3, "available_bytes": 8 * 1024**3, "used_bytes": 8 * 1024**3, "percent": 50.0, "swap_used_mb": 0.0, "mem_free_pct": 50.0})
+    monkeypatch.setattr(mr, "download_parallel_range", lambda **kw: {"bytes": 2048, "elapsed_s": 0.1, "mbytes_per_s": 1.0, "sha256": "d" * 64, "sha256_verified": True})
+    monkeypatch.setattr(mr, "_detach_ram_disk", lambda dev, **kw: (False, "detach refused: ownership check error"))
+
+    class DeadProc:
+        pid = 123456
+        returncode = 1
+
+        def poll(self):
+            return 1
+
+    monkeypatch.setattr(mr.subprocess, "Popen", lambda *a, **kw: DeadProc())
+
+    with pytest.raises(RuntimeError, match="exited early"):
+        mr.mac_load_model(
+            ClientConfig(server_url="https://127.0.0.1:8443"),
+            model_id="m-child",
+            model_slug="child-model",
+            file_id="f-child",
+            total_size=2048,
+            expected_sha256="d" * 64,
+        )
+
+    state_file = cfg_dir / "mac_runtime_state.json"
+    assert state_file.is_file()
+    saved = json.loads(state_file.read_text(encoding="utf-8"))
+    assert saved["status"] == "manual_recovery_required"
+    assert saved["manual_recovery_required"] is True
+    assert saved["ram_disk_device"] == "/dev/disk92"
+    assert saved["ram_disk_volume"] == "MV_RAMDISK_STARTFAIL1"
+    assert saved["ram_disk_owner_token"] == "c" * 32
+    assert "ownership check error" in saved["last_recovery_error"]
