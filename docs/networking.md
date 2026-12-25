@@ -14,9 +14,10 @@
 - Record link speed on both sides (Windows Ethernet NIC link speed, Mac Wi-Fi PHY rate / band / channel width) before benchmarking.
 
 ## Transport Protocols
-- **Control plane:** REST/JSON over HTTP (LAN PoC) → HTTPS/TLS (Phase 6 hardening).
-- **Data plane (Mode A):** HTTP streaming with `Accept-Ranges: bytes`, HTTP `206 Partial Content`, chunked reads, and SHA-256 verification.
-- **Inference streaming (Mode B):** HTTP `text/event-stream` (Server-Sent Events, SSE) with clean cancellation on client disconnect.
+- **Control plane:** REST/JSON over HTTPS with a locally trusted development certificate (preferred) — or HTTP **strictly with isolated temporary test credentials** during LAN PoC only. Never send real production API keys over plaintext HTTP.
+- **Data plane (Mode A):** Authenticated HTTP/HTTPS streaming with `Accept-Ranges: bytes`, HTTP `206 Partial Content`, chunked reads, and SHA-256 verification.
+- **Inference streaming (Mode B):** HTTP/HTTPS `text/event-stream` (Server-Sent Events, SSE) with clean cancellation on client disconnect.
+- **Security boundary:** Home LAN Private network profile only. No router port-forwarding or direct public internet exposure.
 
 ## Offline & Interruption Handling
 Because the Windows PC is not guaranteed to be online 24/7:

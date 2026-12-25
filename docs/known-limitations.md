@@ -22,6 +22,6 @@ This document tracks honest architectural, hardware, and runtime limitations. Up
 
 ## Networking & Security Limitations (Initial Phases)
 - **LAN-only initially**: Remote access outside the home network is deferred until after LAN stability is proven (ADR-0006).
-- **Plaintext HTTP during local PoC**: LAN HTTP does not encrypt traffic in transit; TLS or WireGuard is required for strong confidentiality.
+- **Plaintext HTTP risk during local PoC**: Real production API keys must never be sent over plaintext HTTP. Use HTTPS with a locally trusted development certificate (or isolated temporary throwaway test credentials) during Phase 1 PoC, and enforce TLS or WireGuard for persistent use.
 - **Manual model ingestion**: Automated downloading/syncing from Hugging Face or other registries is out of scope for the initial release.
 - **Windows PC not yet directly inspected**: All Windows specifications in Phase 0 docs are user-provided and must be verified on the PC during Phase 1.

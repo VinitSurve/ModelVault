@@ -51,5 +51,7 @@ Record append-only audit events for:
 - `.env.example` contains only obvious placeholder strings.
 
 ### 7. Transport Security Notes
-- On the initial trusted LAN PoC, HTTP may be used for feasibility testing; credentials and model traffic are **not** encrypted in plaintext HTTP.
-- Before daily persistent use (Phase 6) or any access outside a trusted LAN, enable TLS (self-signed/local CA or reverse proxy) and/or wrap traffic inside a WireGuard VPN tunnel.
+- **Never send real production API keys over plaintext HTTP.**
+- During the LAN Phase 1 PoC, use either **HTTPS with a locally trusted development certificate** (e.g., `mkcert` or local CA) or **isolated, temporary, throwaway test credentials** that are discarded after the experiment.
+- Before daily persistent use (Phase 6) or any access outside a trusted LAN, enforce TLS (local CA or reverse proxy) and/or wrap traffic inside a WireGuard VPN tunnel.
+- **Security boundary:** The ModelVault server binds strictly to the trusted home LAN interface (Private firewall profile only) and must **never** be port-forwarded or exposed directly to the public internet.
