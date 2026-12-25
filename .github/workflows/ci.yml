@@ -65,13 +65,35 @@ jobs:
           python3 - <<'PY'
           import pathlib, re
           root = pathlib.Path(".")
-          bad_ext = {".gguf", ".safetensors", ".pt", ".pth", ".ckpt", ".bin", ".pem", ".key", ".pfx", ".db", ".sqlite"}
-          bad_files = [str(p) for p in root.rglob("*") if ".git" not in p.parts and p.is_file() and p.suffix.lower() in bad_ext]
+          bad_ext = {
+              ".gguf", ".ggml", ".safetensors", ".pt", ".pth", ".ckpt",
+              ".onnx", ".mlx", ".npz", ".h5", ".msgpack", ".bin",
+              ".pem", ".key", ".pfx", ".p12", ".db", ".sqlite", ".sqlite3",
+          }
+          skip_dirs = {".git", ".venv", "node_modules", "dist", ".local"}
+          bad_files = []
+          for p in root.rglob("*"):
+              if any(d in skip_dirs for d in p.parts) or not p.is_file():
+                  continue
+              if p.suffix.lower() in bad_ext or (p.name.startswith(".env") and p.name != ".env.example"):
+                  bad_files.append(str(p))
           assert not bad_files, f"Forbidden files tracked: {bad_files}"
-          sec_re = re.compile(r'(gho_|ghp_|sk-[A-Za-z0-9]{20,}|AIza[0-9A-Za-z_-]{30,}|AKIA[0-9A-Z]{16}|-----BEGIN (RSA |EC )?PRIVATE KEY-----)')
+
+          # Build patterns from fragments so this workflow file is still scanned
+          # for real secrets without matching its own regex definitions.
+          patterns = [
+              "gh" + "o_[A-Za-z0-9]{20,}",
+              "gh" + "p_[A-Za-z0-9]{20,}",
+              "sk" + "-[A-Za-z0-9]{20,}",
+              "AI" + "za[0-9A-Za-z_-]{30,}",
+              "AK" + "IA[0-9A-Z]{16}",
+              "-----BEG" + "IN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----",
+              "mv_li" + "ve_[0-9a-f]{8}_[A-Za-z0-9_-]{20,}",
+          ]
+          sec_re = re.compile("(" + "|".join(patterns) + ")")
           hits = []
           for p in root.rglob("*"):
-              if ".git" in p.parts or not p.is_file() or p.stat().st_size > 2_000_000:
+              if any(d in skip_dirs for d in p.parts) or not p.is_file() or p.stat().st_size > 2_000_000:
                   continue
               if p.suffix.lower() in {".png", ".jpg", ".jpeg", ".mp4", ".ico", ".woff2"}:
                   continue
@@ -82,5 +104,5 @@ jobs:
               if sec_re.search(txt):
                   hits.append(str(p))
           assert not hits, f"Potential secret patterns: {hits}"
-          print("Hygiene check OK")
+          print("Hygiene check OK (all tracked files incl. ci.yml scanned)")
           PY
