@@ -2,8 +2,16 @@
 
 ModelVault is a personal, centralized AI model repository and hybrid inference management platform designed for a two-machine home setup: a **Windows PC** acting as the authoritative model store and CPU remote inference host, and an **Apple Silicon MacBook Air (M5)** acting as a local accelerated inference client and control terminal.
 
-> **Current Phase:** Phase 0 — Repository initialization, architecture design, ADRs, and Phase 1 feasibility planning.
-> **Verified Functionality:** Repository layout, Git workflow (`main` + `develop`), and foundational documentation. No server, CLI, dashboard, or inference runtime code has been implemented yet.
+> **Current Phase:** Phase 1 — Technical feasibility (hardware inspection & LAN baseline in progress).
+> **Documentation Completion:** ~90% of Phase 0 foundation docs complete (updated as experiments yield evidence).
+>
+> | Area | Verified Working Progress | Status |
+> |---|---|---|
+> | Infrastructure (Git, layout, docs, CI) | 25% | Repo, branches, `.gitignore`, ADRs, and Phase 1 plan complete; no CI/deploy yet |
+> | Core functionality (server, registry, DB) | 0% | Not started (starts Phase 2) |
+> | Inference (Mode A & Mode B) | 0% | Not started (Phase 1 PoCs pending) |
+> | Security (TLS, keys, scopes, audit) | 0% | Designed only; not yet implemented |
+> | Testing & benchmarks | 5% | Link/secret/gitignore checks done; Mac Wi-Fi & swap baseline recorded |
 
 ## Core Architecture: Hybrid Inference
 
