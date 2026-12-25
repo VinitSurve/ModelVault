@@ -45,20 +45,21 @@ To keep engineering decisions honest, this document distinguishes three categori
 - Installed runtimes/tools: Python 3.14.7, Node v24.21.0, Git 2.54.0, Homebrew 7.0.21, `uv` 0.13.7, Docker 29.9.2, `pytest` 9.2.0, `fastapi`, `pydantic`
 - Not currently installed: `mlx`, `mlx_lm`, `llama_cpp`, `llama-cli`, `llama-server`, `ollama`, `safetensors`, `uvicorn`, `httpx`, `ruff`, `iperf3`
 
-### User-Provided (Not Yet Directly Inspected on Windows PC)
-- CPU: Intel i5-8400 (6 cores, 6 threads; Coffee Lake; AVX2 support expected, no AVX-512)
-- RAM: 16 GB
-- GPU: Intel UHD 630 (no NVIDIA GPU; treat as CPU-only for initial inference)
-- Storage: ~800 GB available for central model repository
-- Connectivity: Ethernet to home router; not guaranteed online 24/7
+### Verified on Windows PC (2026-12-25 via Chrome Remote Desktop)
+- OS: Microsoft Windows 10 Pro (`10.0.19045`, Build `19045`), `H110M-H`
+- CPU: Intel Core `i5-8400` @ `2.80 GHz` (`6` cores, `6` threads)
+- RAM: `16,263 MB` total, `11,375 MB` available at idle (co-located with `homevault.service`, kept strictly separate)
+- GPU: Intel UHD Graphics 630 (no NVIDIA GPU; CPU-only inference)
+- Storage: `C:\` (`122.39 GB` free), `D:\` (`93.80 GB` free), **`E:\` (`310.25 GB` free — ModelVault storage root)**
+- Connectivity: `Realtek PCIe GbE` (`192.168.0.108/24`, `Private` profile), negotiated **`100 Mbps`** link speed
 - Remote administration: Chrome Remote Desktop (admin tool only; does not replace ModelVault networking/auth)
 
-### Assumptions & Unverified Hypotheses (To Be Tested in Phase 1)
-- Actual LAN throughput between Windows Ethernet and Mac Wi-Fi (assumed ≥ 200 Mbps, unverified).
-- Whether Python 3.14.7 has compatible prebuilt wheels for `mlx`, `mlx-lm`, and `llama-cpp-python` on macOS 27.2.1 (`arm64`), or whether a dedicated Python 3.12/3.13 virtualenv via `uv` is required.
-- Whether `llama.cpp` / MLX can load weights directly from an in-memory buffer, anonymous pipe/FIFO, or RAM-backed mount without writing a persistent copy to SSD.
-- Actual CPU token-generation speed on Intel i5-8400 for small quantized GGUF models (e.g., 0.5B–3B Q4_K_M).
-- Peak RSS and macOS swap behavior when transferring a model over HTTP Range into RAM and executing inference on a 16 GB unified memory machine.
+### Measured Phase 1 & `v0.2.0` Outcomes (Superseding Earlier Assumptions)
+- **LAN throughput (TLS):** Raw RAM-to-RAM measured `5.78 MiB/s` (1-stream) / `8.01 MiB/s` (4-stream); production `v0.2.0` `2 MiB` chunked Range streaming reached `~7.7 MiB/s` end-to-end (`~61.1 s` incl. RAM-disk setup and SHA-256 verification for `468.64 MiB`).
+- **Python runtime compatibility:** Older `mlx` releases lacked `cp314` wheels; production server and CLI use isolated **Python `3.12`** virtualenvs managed via `uv`.
+- **Mode A RAM-disk loading:** Verified using modern `diskutil image attach --noMount` on macOS 27.2.1 with zero intentional `.gguf` writes; measured `~2.4×` memory footprint (`468.64 MiB` file + `659.95 MiB` RSS) on `Qwen2.5-0.5B`.
+- **Measured inference speed (`Qwen2.5-0.5B-Instruct Q4_K_M`, `llama.cpp b13710`):** Windows `i5-8400` CPU `46.7–51.2 tok/s` (`0.81–1.00 s` load); Mac M5 `MTL0` `211.5–229.3 tok/s` (`0.43 s` warm load, `7.04 s` cold Metal init).
+- **Fail-safe mode selection:** Automatic mode refuses to mark a mode safe/available when critical memory telemetry (`mac_available_bytes` / `pc_available_bytes`) is missing or non-positive.
 
 ## 3. Core Architectural Components
 
@@ -66,7 +67,7 @@ To keep engineering decisions honest, this document distinguishes three categori
 - **Control plane**: Versioned REST API (`/api/v1`) for health, device status, model registry metadata, compatibility info, API keys, devices, projects, and audit logs.
 - **Data plane**: Authenticated streaming access to model files with `Accept-Ranges: bytes` and HTTP `206 Partial Content` support, plus SHA-256 checksum headers for integrity verification.
 - **Metadata store**: SQLite database (WAL mode) storing structured metadata, versions, hashes, device/project/key records, and audit events. Model weights are **never** stored in SQLite blobs, Git, or Docker image layers.
-- **Managed storage**: Dedicated directory on the Windows PC (e.g., `D:\ModelVault\models`), addressed by opaque relative paths derived from server-controlled IDs to prevent path traversal.
+- **Managed storage**: Dedicated directory on the Windows PC (`E:\ModelVault\models`), addressed by opaque relative paths derived from server-controlled IDs to prevent path traversal.
 - **Mode B inference adapter**: Manages a CPU-compatible inference runtime (candidate: `llama.cpp` server/CLI) on the Windows PC, exposing authenticated streaming inference endpoints.
 
 ### 3.2 Mac Client & Local Inference (`cli/`, `dashboard/`, Mac agent/adapter)

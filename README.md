@@ -60,7 +60,7 @@ ModelVault/
 | Machine | Specs | Verification Status |
 |---|---|---|
 | **MacBook Air** | Apple M5 (`RELEASE_ARM64_T8142`), 16 GB unified memory (`17179869184` bytes), macOS 27.2.1 (26B131), 460 GiB data volume (114 GiB free) | **Observed locally** during Phase 0 |
-| **Windows PC** | Intel i5-8400 (6 cores), 16 GB RAM, Intel UHD 630 (no NVIDIA GPU), ~800 GB storage, Ethernet LAN, not guaranteed 24/7 | **User-provided** (not yet directly inspected) |
+| **Windows PC** | Windows 10 Pro (Build 19045), Intel i5-8400 (6C/6T), 16,263 MB RAM (`11,375 MB` free idle), Intel UHD 630 (no NVIDIA GPU), `E:\` (`310.25 GB` free), `100 Mbps` negotiated Ethernet, shares host with `HomeVault` | **Verified** on 2026-12-25 via Chrome Remote Desktop |
 
 ## Documentation Index
 
@@ -74,23 +74,19 @@ ModelVault/
 - [Mac Setup Guide](docs/setup-mac.md)
 - [Networking Guide](docs/networking.md)
 - [Testing & Benchmarking Guide](docs/testing-and-benchmarking.md)
-- [Phase 1 Feasibility Experiment Plan](experiments/README.md)
+- [CLI Reference](docs/cli-reference.md)
+- [Dashboard Guide](docs/dashboard-guide.md)
+- [Model Ingestion Guide](docs/model-ingestion.md)
+- [Troubleshooting](docs/troubleshooting.md)
+- [Backup & Recovery](docs/backup-and-recovery.md)
+- [Phase 1 Feasibility Reports](experiments/README.md)
+- [Live 12-Step E2E Results](experiments/e2e-results.md)
 
-## Execution Roadmap
+## Release Status (`v0.2.0`)
 
-- **Current Release:** `v0.2.0` (`develop` branch) — full-stack implementation complete and tested across server, CLI, Mac-local M5 runtime, Windows CPU runtime, and React + TypeScript dashboard.
-- **Documentation Index:**
-  - [CLI Reference](docs/cli-reference.md)
-  - [Dashboard Guide](docs/dashboard-guide.md)
-  - [Model Ingestion Guide](docs/model-ingestion.md)
-  - [Troubleshooting](docs/troubleshooting.md)
-  - [Backup & Recovery](docs/backup-and-recovery.md)
-- **Phase 1 — Technical feasibility** *(Next: LAN benchmark, Experiment A, Experiment B)*
-- **Phase 2 — Core server** (registry, storage manager, SQLite, health/status, range streaming)
-- **Phase 3 — Authentication** (API keys, devices, projects, permissions, revocation, audit logs)
-- **Phase 4 — Inference services** (Mac adapter, Windows CPU adapter, hybrid selector, streaming)
-- **Phase 5 — CLI and dashboard**
-- **Phase 6 — Verification and hardening**
+- **Current Branch:** `develop` (`main` kept stable at initial baseline commit until merge review).
+- **Verified Delivery:** Phases 0–6 implemented and tested across both real machines (`25` server pytest tests, `5` CLI pytest tests, dashboard `tsc` + Vite build, visual UI inspection, and `12/12` live cross-machine E2E steps).
+- **Browser Mode A Note:** Browsers cannot create macOS RAM disks or load local model weights directly. To use Mode A from the dashboard's Inference Studio, first start the model on your Mac via `modelvault inference load <slug> --mode mac-local` and configure the loopback bridge URL (`http://127.0.0.1:18091`) in **Settings**.
 
 ## Git Workflow
 
