@@ -289,15 +289,20 @@ def test_ownership_verification_rejects_unrelated_and_reused_disks(tmp_path: pat
     assert ok is False and "token mismatch" in reason.lower()
     assert run_calls == []
 
-    # 6. Legacy state with missing ownership metadata -> mac_unload_model leaves disk untouched
+    # 6. Legacy state with missing ownership metadata -> mac_unload_model leaves disk untouched AND preserves recovery state
     monkeypatch.setenv("MODELVAULT_CONFIG_DIR", str(tmp_path / "cfg"))
     cfg_dir = tmp_path / "cfg"
     cfg_dir.mkdir()
-    (cfg_dir / "mac_runtime_state.json").write_text(json.dumps({"pid": 99999999, "ram_disk_device": "/dev/disk4"}), encoding="utf-8")
+    legacy_state_file = cfg_dir / "mac_runtime_state.json"
+    legacy_state_file.write_text(json.dumps({"pid": 99999999, "ram_disk_device": "/dev/disk4"}), encoding="utf-8")
     unload_res = mr.mac_unload_model()
     assert unload_res["detached_device"] is None
     assert unload_res["manual_recovery_required"] is True
     assert run_calls == []
+    assert legacy_state_file.is_file()
+    saved_legacy = json.loads(legacy_state_file.read_text())
+    assert saved_legacy["status"] == "manual_recovery_required"
+    assert saved_legacy["ram_disk_device"] == "/dev/disk4"
 
     # 7. Exact matching virtual Disk Image + sentinel token -> DETACHED
     (mount_dir / mr._OWNER_SENTINEL_NAME).write_text(json.dumps({"owner": "modelvault", "owner_token": token}), encoding="utf-8")
@@ -396,3 +401,30 @@ def test_create_ram_disk_rollback_on_format_and_sentinel_failures(tmp_path: path
     with pytest.raises(RuntimeError, match="Manual recovery required"):
         mr._create_ram_disk(64, vol_name="MV_RAMDISK_ROLLBACK3", owner_token="t" * 32)
     assert not any(c[0] == "hdiutil" and c[1] == "detach" for c in run_calls)
+
+
+def test_load_runtime_state_preserves_metadata_when_orphan_detach_fails(tmp_path: pathlib.Path, monkeypatch):
+    import modelvault_cli.mac_runtime as mr
+
+    monkeypatch.setenv("MODELVAULT_CONFIG_DIR", str(tmp_path))
+    state_file = tmp_path / "mac_runtime_state.json"
+    orig = {
+        "pid": 99999999,
+        "ram_disk_device": "/dev/disk55",
+        "ram_disk_volume": "MV_RAMDISK_ORPHAN1",
+        "ram_disk_owner_token": "k" * 32,
+        "model_slug": "orphan-model",
+    }
+    state_file.write_text(json.dumps(orig), encoding="utf-8")
+    monkeypatch.setattr(mr.psutil, "pid_exists", lambda _pid: False)
+    monkeypatch.setattr(mr, "_detach_ram_disk", lambda dev, **kw: (False, "Ownership token mismatch; manual recovery required."))
+
+    assert mr.load_runtime_state() is None
+    assert state_file.is_file()
+    preserved = json.loads(state_file.read_text(encoding="utf-8"))
+    assert preserved["status"] == "manual_recovery_required"
+    assert preserved["manual_recovery_required"] is True
+    assert preserved["ram_disk_device"] == "/dev/disk55"
+    assert preserved["ram_disk_volume"] == "MV_RAMDISK_ORPHAN1"
+    assert preserved["ram_disk_owner_token"] == "k" * 32
+    assert "token mismatch" in preserved["last_recovery_error"].lower()

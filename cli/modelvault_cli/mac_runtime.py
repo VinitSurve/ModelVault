@@ -343,6 +343,16 @@ def download_parallel_range(
     }
 
 
+def _save_manual_recovery_state(state: dict[str, Any], reason: str) -> None:
+    updated = {
+        **state,
+        "status": "manual_recovery_required",
+        "manual_recovery_required": True,
+        "last_recovery_error": reason,
+    }
+    save_runtime_state(updated)
+
+
 def load_runtime_state() -> dict[str, Any] | None:
     p = runtime_state_path()
     if not p.is_file():
@@ -350,7 +360,7 @@ def load_runtime_state() -> dict[str, Any] | None:
     try:
         state = json.loads(p.read_text(encoding="utf-8"))
         pid = state.get("pid")
-        if pid and psutil.pid_exists(pid):
+        if pid and psutil.pid_exists(pid) and not state.get("manual_recovery_required"):
             return state
         # PID exited unexpectedly — detach ONLY if ModelVault ownership is proven.
         ram_dev = state.get("ram_disk_device", "")
@@ -361,7 +371,9 @@ def load_runtime_state() -> dict[str, Any] | None:
                 expected_token=state.get("ram_disk_owner_token", ""),
             )
             if not detached:
-                logger.warning("Orphan recovery skipped for %s (%s). Leaving disk untouched.", ram_dev, reason)
+                logger.warning("Orphan recovery skipped for %s (%s). Preserving metadata for manual recovery.", ram_dev, reason)
+                _save_manual_recovery_state(state, reason)
+                return None
         clear_runtime_state()
     except Exception:
         pass
@@ -526,6 +538,7 @@ def mac_load_model(
 def mac_unload_model() -> dict[str, Any]:
     p = runtime_state_path()
     stopped = False
+    state: dict[str, Any] = {}
     ram_dev = ""
     ram_vol = ""
     ram_token = ""
@@ -552,7 +565,10 @@ def mac_unload_model() -> dict[str, Any]:
     detach_detail = "no_device"
     if ram_dev:
         detached, detach_detail = _detach_ram_disk(ram_dev, expected_volume=ram_vol, expected_token=ram_token)
-    clear_runtime_state()
+    if ram_dev and not detached:
+        _save_manual_recovery_state(state, detach_detail)
+    else:
+        clear_runtime_state()
     return {
         "unloaded": stopped or detached,
         "detached_device": ram_dev if detached else None,
