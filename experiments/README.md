@@ -24,17 +24,19 @@ Phase 1 de-risks the two hardest engineering unknowns **before** building the fu
 4. **Bonus runtime comparison (if GGUF PoC succeeds)**: Evaluate `MLX` / `MLX-LM` with a small MLX-compatible model loaded from a RAM volume to compare Metal speed and memory footprint against `llama.cpp`.
 
 ### Measurements & Pass Criteria
-- Record every metric listed in [../docs/testing-and-benchmarking.md](../docs/testing-and-benchmarking.md).
-- Verify: deterministic prompt output matches expected baseline.
-- Verify: zero model-weight files written to app directories, `~/`, `~/.cache/`, or `/tmp` (while transparently reporting any macOS `vm.swapusage` delta).
-- Verify: peak RSS stays safely within 16 GB unified memory budget and drops back down after unload/detach.
+- Record every metric listed in [../docs/testing-and-benchmarking.md](../docs/testing-and-benchmarking.md), including **peak memory during model loading** (checking for RAM-disk + runtime double-buffering), memory pressure, disk activity, and swap delta.
+- Verify actual Metal/GPU execution in runtime logs/telemetry; do **not** claim Neural Engine utilization without evidence.
+- Compare `llama.cpp` Metal and `MLX` only where model-format compatibility permits.
+- Verify output validity and repeatability using controlled prompts and fixed generation settings (recording model hash, runtime version, quantization, and parameters), without relying exclusively on exact text equality.
+- Verify zero intentional model-weight files written to app directories, `~/`, `~/.cache/`, or `/tmp`. Do **not** claim zero SSD writes if `vm.swapusage` increases.
+- Verify peak memory stays safely within the 16 GB unified memory budget and drops back down after unload/detach.
 
 ## Experiment B — Mode B (Windows PC CPU Remote Inference PoC)
 **Goal:** Prove that the Windows PC (`i5-8400`, 16 GB RAM, CPU-only) can load the same small GGUF model, enforce API-key authentication, and stream inference responses to the Mac over LAN.
 
 ### Steps
 1. Place the same small GGUF model in Windows managed storage (outside Git).
-2. Run a minimal authenticated FastAPI wrapper around `llama.cpp` CPU inference (`llama-server` or bindings with AVX2).
+2. Run a minimal authenticated FastAPI wrapper around `llama.cpp` CPU inference (`llama-server` or bindings with AVX2), using HTTPS with a locally trusted development certificate or isolated temporary test credentials (never production keys over plaintext HTTP).
 3. From the Mac, test:
    - Missing key → `401`
    - Invalid/revoked key → `401`

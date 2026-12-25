@@ -19,7 +19,7 @@ ModelVault will implement **two first-class inference modes** backed by a single
 Both manual mode selection and automatic recommendation are supported. Automatic selection must never pick a mode that is unavailable, offline, incompatible, or memory-unsafe, and must explain why rejected modes cannot run.
 
 ## Alternatives Considered
-- **Windows-only inference**: Rejected — leaves M5 idle and gives poor interactive latency on an i5-8400 CPU.
+- **Windows-only inference**: Rejected — leaves M5 Metal/GPU idle and gives poor interactive latency on an i5-8400 CPU.
 - **Mac-local synced downloads**: Rejected — violates the central-repository goal and consumes limited Mac SSD space.
 - **Single-mode MVP**: Rejected — hybrid support is the core product requirement.
 
