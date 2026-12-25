@@ -55,7 +55,7 @@
 | 3 | `reasoning` | `0.0223` | `0.5761` | `2,457.6` (`n=41`) | **`227.3`** (`n=128`) | 24 |
 
 ### Correctness & Repeatability
-- **Cross-run repeatability:** `factual` (`1` unique output across `3` runs), `structured` (`1` unique output across `3` runs), `reasoning` (`1` unique output across `3` runs) — **3/3 identical outputs for every prompt**.
+- **Cross-run output consistency (under `temp=0`, `seed=42`, same loaded session):** `factual`, `structured`, and `reasoning` each produced identical text across all `3` repeated runs (`1` unique output per prompt). This demonstrates **repeated-output consistency** for this run configuration, **not** universal cross-platform or cross-cache determinism.
 - `factual`: Accurate SYN / SYN-ACK / ACK explanation in all 3 runs.
 - `structured`: Valid JSON `["Red", "Blue", "Yellow"]` in markdown fences (Title Case rather than bare lowercase JSON — minor 0.5B instruction drift, matching Windows output).
 - `reasoning`: Identical valid setup, truncated at `max_tokens=128` before final integer `4`.

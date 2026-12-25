@@ -1,6 +1,13 @@
 # Phase 1 — Technical Feasibility Experiments
 
-> **Status:** Planned (awaiting Phase 0 review before execution). No experiments have been run yet.
+> **Status:** **Completed (2026-12-25).** See measured reports below:
+> - [mac-baseline.md](mac-baseline.md)
+> - [windows-baseline.md](windows-baseline.md)
+> - [lan-benchmark-results.md](lan-benchmark-results.md)
+> - [exp-a-results.md](exp-a-results.md)
+> - [exp-b-results.md](exp-b-results.md)
+> - [phase1-decision-report.md](phase1-decision-report.md)
+> - [e2e-results.md](e2e-results.md) *(live `v0.2.0` 12-step cross-machine E2E)*
 
 Phase 1 de-risks the two hardest engineering unknowns **before** building the full platform.
 

@@ -50,7 +50,7 @@
 - **Cold prompt eval:** **`262.8–280.4 tok/s`**.
 - **Incremental SSE streaming verified:** `60–128` token deltas arrived smoothly across `1.18–2.81 s`.
 - **Honest correctness & repeatability findings:**
-  - `factual` Run 1 (`cache_n=0`) gave an accurate SYN / SYN-ACK / ACK summary; Runs 2 & 3 (`cache_n=42`) shifted to an inaccurate explanation (consistent between runs 2 and 3). This highlights both **small-model (0.5B) quality limits** and **llama-server prompt-cache effects** during benchmarking.
+  - `factual` Run 1 (`cache_n=0`) gave an accurate SYN / SYN-ACK / ACK summary; Runs 2 & 3 (`cache_n=42`) shifted to an inaccurate explanation (repeated identically between runs 2 and 3). This demonstrates that **repeated-output consistency is sensitive to KV prompt-cache state** and does **not** imply determinism or factual accuracy on a 0.5B model.
   - `structured` returned valid JSON `["Red", "Blue", "Yellow"]` identically in all 3 runs, though wrapped in markdown fences and Title Case instead of bare lowercase JSON.
   - `reasoning` started correctly identically across all 3 runs but hit `max_tokens=128` before printing the final integer.
 - **Note on PS 5.1 & verbosity:** `llama-server.exe --version` prints to `stderr` (fixed in `3c8bf39`); default `verbosity=3` omits AVX2/buffer detail lines (can be raised with `-lv 4` in future diagnostics).
