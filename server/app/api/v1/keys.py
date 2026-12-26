@@ -52,12 +52,13 @@ async def create_key(
 @router.post("/{key_id}/rotate")
 async def rotate_key(
     key_id: str,
-    req: ApiKeyRotateRequest,
     request: Request,
+    req: ApiKeyRotateRequest | None = None,
     auth: AuthContext = Depends(require_scope("keys:manage")),
 ) -> dict[str, Any]:
+    opts = req or ApiKeyRotateRequest()
     rotated = request.app.state.auth_service.rotate_api_key(
-        key_id, expires_in_days=req.expires_in_days, revoke_previous=req.revoke_previous
+        key_id, expires_in_days=opts.expires_in_days, revoke_previous=opts.revoke_previous
     )
     record_audit_event(
         request.app.state.db,
@@ -68,7 +69,7 @@ async def rotate_key(
         resource_type="api_key",
         resource_id=rotated["id"],
         client_ip=auth.client_ip,
-        details={"new_prefix": rotated["prefix"], "rotated_from_id": rotated["rotated_from_id"], "revoke_previous": req.revoke_previous},
+        details={"new_prefix": rotated["prefix"], "rotated_from_id": rotated["rotated_from_id"], "revoke_previous": opts.revoke_previous},
     )
     return rotated
 

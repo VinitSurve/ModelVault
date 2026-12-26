@@ -64,11 +64,20 @@ def test_plaintext_key_never_stored_and_lifecycle(env):
     new_hdr = {"Authorization": f"Bearer {rot_data['plaintext_key']}"}
     assert c.get("/api/v1/status", headers=new_hdr).status_code == 200
 
+    # Rotate key without JSON body (defaults apply)
+    rot_no_body = c.post(f"/api/v1/keys/{rot_data['id']}/rotate", headers=admin_hdr)
+    assert rot_no_body.status_code == 200
+    rot2_data = rot_no_body.json()
+    assert rot2_data["rotated_from_id"] == rot_data["id"]
+    assert c.get("/api/v1/status", headers=new_hdr).status_code == 401
+    new_hdr2 = {"Authorization": f"Bearer {rot2_data['plaintext_key']}"}
+    assert c.get("/api/v1/status", headers=new_hdr2).status_code == 200
+
     # Revoke rotated key
-    rev = c.post(f"/api/v1/keys/{rot_data['id']}/revoke", headers=admin_hdr)
+    rev = c.post(f"/api/v1/keys/{rot2_data['id']}/revoke", headers=admin_hdr)
     assert rev.status_code == 200
     assert rev.json()["status"] == "revoked"
-    assert c.get("/api/v1/status", headers=new_hdr).status_code == 401
+    assert c.get("/api/v1/status", headers=new_hdr2).status_code == 401
 
     # Expired key rejected
     past = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(minutes=5)).strftime("%Y-%m-%dT%H:%M:%SZ")
