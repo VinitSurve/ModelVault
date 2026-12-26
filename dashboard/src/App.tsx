@@ -66,7 +66,7 @@ export default function App() {
   const [deleteTarget, setDeleteTarget] = useState<ModelRecord | null>(null);
   const [deleteFilesChecked, setDeleteFilesChecked] = useState(false);
   const [regForm, setRegForm] = useState({ slug: "", display_name: "", file_path: "", version_tag: "v1", source_provider: "local", license: "", description: "" });
-  const [actionMsg, setActionMsg] = useState("");
+  const [actionMsg, setActionMsg] = useState<{ text: string; tone: "ok" | "err" } | null>(null);
 
   const api = useMemo(() => createApiClient(settings), [settings]);
 
@@ -143,7 +143,7 @@ export default function App() {
 
   async function handleRegisterModel(e: React.FormEvent) {
     e.preventDefault();
-    setActionMsg("");
+    setActionMsg(null);
     try {
       await api.registerModel({
         slug: regForm.slug.trim(),
@@ -156,9 +156,10 @@ export default function App() {
       });
       setShowRegister(false);
       setRegForm({ slug: "", display_name: "", file_path: "", version_tag: "v1", source_provider: "local", license: "", description: "" });
+      setActionMsg({ text: "Model registered successfully.", tone: "ok" });
       await refreshAll();
     } catch (ex) {
-      setActionMsg(ex instanceof ApiError ? `${ex.code}: ${ex.message}` : String(ex));
+      setActionMsg({ text: ex instanceof ApiError ? `${ex.code}: ${ex.message}` : String(ex), tone: "err" });
     }
   }
 
@@ -256,7 +257,7 @@ export default function App() {
           </div>
         ) : nav === "library" ? (
           <div className="content">
-            {actionMsg && <div className="banner banner-err">{actionMsg}</div>}
+            {actionMsg && <div className={`banner ${actionMsg.tone === "ok" ? "banner-ok" : "banner-err"}`}>{actionMsg.text}</div>}
             <div className="toolbar">
               <input placeholder="Search slug, name, provider..." value={search} onChange={(e) => setSearch(e.target.value)} style={{ width: 280 }} />
               <select value={formatFilter} onChange={(e) => setFormatFilter(e.target.value)}>
@@ -301,13 +302,15 @@ export default function App() {
                               className="btn btn-sm"
                               style={{ marginRight: 6 }}
                               onClick={async () => {
-                                setActionMsg("");
+                                setActionMsg(null);
                                 try {
                                   const r = await api.verifyModel(m.id);
-                                  setActionMsg(`Verified ${m.slug}: ${r.versions.map((x) => `${x.version_tag}=${x.status}`).join(", ")}`);
+                                  const statuses = r.versions.map((x) => `${x.version_tag}=${x.status}`).join(", ");
+                                  const allOk = r.versions.every((x) => x.status === "ready");
+                                  setActionMsg({ text: `Verified ${m.slug}: ${statuses}`, tone: allOk ? "ok" : "err" });
                                   await refreshAll();
                                 } catch (ex) {
-                                  setActionMsg(ex instanceof ApiError ? `${ex.code}: ${ex.message}` : String(ex));
+                                  setActionMsg({ text: ex instanceof ApiError ? `${ex.code}: ${ex.message}` : String(ex), tone: "err" });
                                 }
                               }}
                             >
@@ -474,13 +477,14 @@ export default function App() {
                 type="button"
                 className="btn btn-danger"
                 onClick={async () => {
-                  setActionMsg("");
+                  setActionMsg(null);
                   try {
                     await api.deleteModel(deleteTarget.id, deleteFilesChecked, deleteFilesChecked);
                     setDeleteTarget(null);
+                    setActionMsg({ text: `Removed ${deleteTarget.slug}.`, tone: "ok" });
                     await refreshAll();
                   } catch (ex) {
-                    setActionMsg(ex instanceof ApiError ? `${ex.code}: ${ex.message}` : String(ex));
+                    setActionMsg({ text: ex instanceof ApiError ? `${ex.code}: ${ex.message}` : String(ex), tone: "err" });
                     setDeleteTarget(null);
                   }
                 }}

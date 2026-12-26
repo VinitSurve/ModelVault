@@ -332,7 +332,7 @@ export const AuditPage: React.FC<{ events: AuditEvent[] }> = ({ events }) => {
                   <td><span className={`badge ${e.outcome === "success" ? "badge-green" : "badge-red"}`}>{e.outcome}</span></td>
                   <td className="mono" style={{ fontSize: 12 }}>{e.resource_type} {e.resource_id ? `· ${e.resource_id.slice(0, 8)}` : ""}</td>
                   <td className="mono" style={{ fontSize: 12 }}>{e.client_ip || "—"}</td>
-                  <td className="mono" style={{ fontSize: 11.5, color: "var(--ink-muted)" }}>{JSON.stringify(e.details)}</td>
+                  <td className="mono" style={{ fontSize: 11.5, color: "var(--ink-muted)", maxWidth: 420, overflowWrap: "anywhere", whiteSpace: "normal" }}>{JSON.stringify(e.details)}</td>
                 </tr>
               ))}
             </tbody>
