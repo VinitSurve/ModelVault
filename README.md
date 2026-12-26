@@ -7,16 +7,16 @@ ModelVault is a personal, centralized AI model repository and hybrid inference m
 >
 > | Area | Verified Working Progress | Status |
 > |---|---|---|
-> | Infrastructure (Git, CI, deploy scripts) | 98% | `main`/`develop`, `.github/workflows/ci.yml`, Windows/Mac scripts, `pair_handoff.py`, Docker Compose |
-> | Core server (FastAPI, SQLite, registry) | 98% | `0001_initial.sql` WAL + migrations, CRUD, versioning, GGUF header parser, SHA-256 verify, factory startup |
-> | Storage & streaming | 98% | Root confinement, symlink guard, HTTP Range (`206`/`416`), 2 MiB chunk streaming (~7.8 MiB/s LAN) |
-> | Authentication & security | 96% | `HMAC-SHA-256` + CSPRNG pepper, keyring bootstrap, ACL-hardened Windows files, pinned TLS, 7 scopes, audit log |
-> | Mac inference (Mode A) | 92% | `diskutil image attach --noMount` + ownership sentinel, `MTL0` (`211.5–229 tok/s` E2E/Exp A); live Keychain pre-flight verified |
-> | PC inference (Mode B) | 96% | Managed `llama-server` CPU subprocess, `--cors-origins localhost`, live production SSE (`50.4 tok/s`), crash/restart recovery |
-> | Hybrid engine | 96% | `auto`/`mac-local`/`pc-remote`, fail-safe telemetry, 2 GiB reserve aligned with CLI pre-flight, explicit reasons |
-> | CLI (`modelvault`) | 98% | Full Typer command tree, OS Keychain (`--api-key-stdin`), `--json`, `doctor` 6/6 PASS, offline handling verified |
-> | Dashboard (`dashboard/`) | 95% | React + TS + Vite, all 8 real views, live HTTPS bundle served by FastAPI, action error handling & no silent fallback |
-> | Testing & benchmarks | 95% | 33 server + 15 CLI pytest tests (incl. real `SIGTERM` & bootstrap security), E2E, and live production acceptance |
+> | Infrastructure (Git, CI, deploy scripts) | 100% | `main`/`develop`, CI green, Windows/Mac scripts, narrow `TCP 8443` Private firewall rule, `pair_handoff.py` |
+> | Core server (FastAPI, SQLite, registry) | 100% | `0001_initial.sql` WAL + migrations, CRUD, versioning, GGUF header parser, SHA-256 verify, factory startup |
+> | Storage & streaming | 100% | Root confinement, symlink guard, HTTP Range (`206`/`416`), 4-stream transfer (`9.69 MiB/s` measured LAN) |
+> | Authentication & security | 98% | `HMAC-SHA-256` + CSPRNG pepper, keyring bootstrap, ACL-hardened Windows files, pinned TLS, 7 scopes, audit log |
+> | Mac inference (Mode A) | 98% | Live Keychain + pinned TLS + `2.00 GiB` reserve, `.modelvault_ramdisk_owner`, `MTL0` (`108–126 tok/s` under load; `211–229` idle), clean detach |
+> | PC inference (Mode B) | 100% | Managed `llama-server` CPU subprocess, `--cors-origins localhost`, live SSE (`44.2–54.3 tok/s`), restart/offline recovery |
+> | Hybrid engine | 100% | `auto`/`mac-local`/`pc-remote`, fail-safe telemetry, 2 GiB reserve aligned with CLI pre-flight, zero silent fallback |
+> | CLI (`modelvault`) | 100% | Full Typer command tree, OS Keychain (`--api-key-stdin`), `--json`, `doctor` 6/6 PASS, offline handling verified |
+> | Dashboard (`dashboard/`) | 98% | React + TS + Vite, all 8 real views accepted live in Windows Chrome, `banner-ok`/wrapping fixes |
+> | Testing & benchmarks | 98% | 33 server + 15 CLI pytest tests (incl. real `SIGTERM` & bootstrap security), E2E, and live production acceptance |
 
 ## Core Architecture: Hybrid Inference
 
@@ -86,7 +86,7 @@ ModelVault/
 ## Release Status (`v0.2.0`)
 
 - **Current Branch:** `develop` (`main` kept stable at `b2fec06` until merge review).
-- **Verified Delivery:** Full production stack deployed live at `https://192.168.0.108:8443` with hardened Windows ACLs, CSPRNG pepper, Credential Manager bootstrap, pinned-TLS Mac Keychain pairing, `33` server + `15` CLI pytest tests, dashboard `tsc` + Vite build, and live acceptance verification. See [Production Acceptance & Hardening Report](experiments/production-acceptance-report.md) for remaining manual items (elevated firewall rule & Mode A Keychain re-run when ~1.5–2 GiB more Mac RAM is free).
+- **Verified Delivery:** Full production stack deployed live at `https://192.168.0.108:8443` with narrow `TCP 8443` Private firewall rule, hardened Windows ACLs, CSPRNG pepper, Credential Manager bootstrap, pinned-TLS Mac Keychain pairing, live Mode A (`9.69 MiB/s` transfer, `108–126 tok/s` under load, clean detach), live Mode B (`44.2–54.3 tok/s`), hybrid routing, and all 8 Dashboard sections accepted live in Windows Chrome. See [Production Acceptance Report](experiments/production-acceptance-report.md).
 - **Browser Mode A Note:** Browsers cannot create macOS RAM disks or load local model weights directly. To use Mode A from the dashboard's Inference Studio, first start the model on your Mac via `modelvault inference load <slug> --mode mac-local` and configure the loopback bridge URL (`http://127.0.0.1:18091`) in **Settings**.
 
 ## Git Workflow
