@@ -50,6 +50,25 @@ def test_hybrid_falls_back_to_pc_when_mac_memory_low():
     assert "exceeds Mac available memory" in " ".join(res["modes"]["mac-local"]["unavailable_reasons"])
 
 
+def test_hybrid_mac_reserve_matches_cli_preflight():
+    # Matches live 468.64 MiB Qwen 0.5B case with 3.04 GiB Mac available:
+    # required = 491400032*2.4 + 128MiB + 256MiB + 2GiB ≈ 3.47 GiB > 3.04 GiB
+    res = evaluate_modes(
+        model_format="gguf",
+        model_size_bytes=491_400_032,
+        compatibility=_gguf_compat(),
+        preference="auto",
+        mac_available_bytes=int(3.04 * 1024**3),
+        mac_pressure_free_pct=35.0,
+        mac_runtime_available=True,
+        pc_online=True,
+        pc_available_bytes=10 * 1024**3,
+        pc_runtime_available=True,
+    )
+    assert res["recommended_mode"] == "pc-remote"
+    assert res["modes"]["mac-local"]["available"] is False
+
+
 def test_hybrid_never_picks_unavailable_manual_mode():
     res = evaluate_modes(
         model_format="gguf",
